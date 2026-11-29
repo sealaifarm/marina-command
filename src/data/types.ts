@@ -1,9 +1,60 @@
 export type Power = "30A" | "50A" | "100A";
 
 export interface Dock {
-  id: string; // "A"
+  id: string; // "A", also the letter in front of its slip numbers
   name: string; // "Dock A"
   description: string;
+  /** Physical shape, drawn on the map. Docks saved before the layout editor have none and are drawn as a straight dock. */
+  layout?: DockLayout;
+}
+
+/*
+ * Marina layout. All distances are in feet. The shore runs along the top of the map (y = 0) and water is y > 0.
+ * A dock is a small tree of straight walkways; slips sit in rows along the sides of a walkway.
+ */
+export interface DockLayout {
+  /** where the first walkway leaves the shore */
+  x: number;
+  y: number;
+  /** degrees; 0 points straight out from the shore, positive turns clockwise */
+  heading: number;
+  walkways: Walkway[];
+  rows: SlipRow[];
+  /** "alternate": odd numbers on the left, even on the right. "downAndBack": out along the left side, back along the right. */
+  numbering: "alternate" | "downAndBack";
+  startAt: number;
+  /** template it started from, for display only */
+  shape?: string;
+}
+
+export interface Walkway {
+  id: string;
+  /** missing for the first walkway, which starts at the dock's x/y */
+  parentId?: string;
+  /** where it joins its parent, in ft from the parent's start, or at the parent's far end */
+  at: number | "end";
+  /** degrees relative to the parent: 0 continues straight, 90 turns left on the map, -90 turns right */
+  turn: number;
+  /** T-heads: the walkway extends equally both ways from where it joins */
+  centered?: boolean;
+  length: number;
+  width: number;
+}
+
+export interface SlipRow {
+  id: string;
+  walkwayId: string;
+  side: "left" | "right";
+  /** clearance before the first slip and after the last, ft */
+  startGap: number;
+  endGap: number;
+  /** space each slip takes along the walkway, ft */
+  slipWidth: number;
+  /** default max boat length for new slips in this row, ft */
+  slipLength: number;
+  /** true: as many slips as fit the walkway. false: exactly `count`. */
+  fill: boolean;
+  count: number;
 }
 
 export interface Slip {
@@ -22,6 +73,9 @@ export interface Slip {
   statusOverride?: "vacant" | "occupied";
   statusNote?: string;
   notes: string;
+  /** position in the dock layout */
+  rowId?: string;
+  index?: number;
 }
 
 export interface Customer {

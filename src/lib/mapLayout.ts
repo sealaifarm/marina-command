@@ -1,72 +1,69 @@
 import type { Dock, Slip } from "../data/types";
+import { mid, shapeMarina } from "./layout";
 
 /*
- * Clean schematic of the marina: each dock is a letter badge, a T-shaped head walkway
- * and a stem running down, with slips as identical rounded tiles on both sides.
+ * The Marina Map drawn from the marina layout (see layout.ts).
+ * Layout distances are feet; the map draws them at MAP_SCALE units per foot so text sizes stay as before.
  */
+
+export const MAP_SCALE = 2;
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
 export interface SlipGeom extends Rect {
   slip: Slip;
   side: "left" | "right";
+  /** tile centre, angle of its long axis, and size along / across it */
+  cx: number;
+  cy: number;
+  angle: number;
+  L: number;
+  W: number;
 }
+
+export interface WalkRect { cx: number; cy: number; angle: number; length: number; width: number }
 
 export interface DockGeom {
   dock: Dock;
-  stem: Rect;
-  tHead: Rect;
+  walkways: WalkRect[];
   tag: { x: number; y: number };
   bbox: Rect;
 }
 
-export const SLIP_W = 72;
-export const SLIP_H = 30;
-const ROW_GAP = 6;
-const STEM = 13;
-const STEM_GAP = 14;
-const T_H = 11;
-const T_OVERHANG = 9;
-const TAG_Y = 32;
-const T_Y = 68;
-const FIRST_ROW = T_Y + T_H + 12;
-const DOCK_GAP = 58;
 const MARGIN = 40;
 
 export function layoutMarina(docks: Dock[], slips: Slip[]) {
+  const k = MAP_SCALE;
+  const { shapes, bbox } = shapeMarina(docks, slips);
+  const ox = -bbox.x * k + MARGIN;
+  const oy = Math.max(0, -bbox.y * k) + MARGIN;
+  const P = (p: { x: number; y: number }) => ({ x: p.x * k + ox, y: p.y * k + oy });
+
   const slipGeoms: SlipGeom[] = [];
   const dockGeoms: DockGeom[] = [];
-  const dockW = SLIP_W * 2 + STEM_GAP * 2 + STEM + T_OVERHANG * 2;
-  let cursor = MARGIN;
-  let maxBottom = 0;
-
-  for (const dock of docks) {
-    const ds = slips.filter((s) => s.dockId === dock.id).sort((a, b) => a.number - b.number);
-    if (!ds.length) continue;
-    const left = ds.filter((s) => s.side === "left");
-    const right = ds.filter((s) => s.side === "right");
-    const rows = Math.max(left.length, right.length);
-    const cx = cursor + dockW / 2;
-    const stemX = cx - STEM / 2;
-
-    for (let i = 0; i < rows; i++) {
-      const y = FIRST_ROW + i * (SLIP_H + ROW_GAP);
-      if (left[i]) slipGeoms.push({ slip: left[i], side: "left", x: stemX - STEM_GAP - SLIP_W, y, w: SLIP_W, h: SLIP_H });
-      if (right[i]) slipGeoms.push({ slip: right[i], side: "right", x: stemX + STEM + STEM_GAP, y, w: SLIP_W, h: SLIP_H });
+  for (const sh of shapes) {
+    for (const p of sh.slips) {
+      if (!p.slip) continue;
+      const c = P(p.c);
+      slipGeoms.push({
+        slip: p.slip, side: p.side, cx: c.x, cy: c.y, angle: p.angle, L: p.L * k, W: p.W * k,
+        x: p.box.x * k + ox, y: p.box.y * k + oy, w: p.box.w * k, h: p.box.h * k,
+      });
     }
-    const lastBottom = FIRST_ROW + rows * (SLIP_H + ROW_GAP) - ROW_GAP;
-    const stem: Rect = { x: stemX, y: T_Y, w: STEM, h: lastBottom + 2 - T_Y };
-    const tHead: Rect = { x: cursor, y: T_Y, w: dockW, h: T_H };
-    dockGeoms.push({
-      dock,
-      stem,
-      tHead,
-      tag: { x: cx, y: TAG_Y },
-      bbox: { x: cursor - 16, y: 8, w: dockW + 32, h: lastBottom + 24 - 8 },
+    const walkways = sh.walkways.map((f) => {
+      const ext = f.walkway.parentId ? f.width / 2 : 0; // joins overlap their parent so corners look solid
+      const c = P(mid(f));
+      return { cx: c.x, cy: c.y, angle: f.angle, length: (f.length + ext * 2) * k, width: f.width * k };
     });
-    maxBottom = Math.max(maxBottom, lastBottom);
-    cursor += dockW + DOCK_GAP;
+    const b = sh.bbox;
+    dockGeoms.push({ dock: sh.dock, walkways, tag: P(sh.badge), bbox: { x: b.x * k + ox - 16, y: b.y * k + oy - 16, w: b.w * k + 32, h: b.h * k + 32 } });
   }
-
-  return { slipGeoms, dockGeoms, width: cursor - DOCK_GAP + MARGIN, height: maxBottom + MARGIN };
+  return {
+    slipGeoms,
+    dockGeoms,
+    width: bbox.w * k + MARGIN * 2,
+    height: (bbox.y + bbox.h) * k + oy + MARGIN,
+    /** y of the shore line on the map */
+    shoreY: oy,
+  };
 }

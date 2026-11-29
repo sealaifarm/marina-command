@@ -10,6 +10,7 @@ import { ArrivalsPage, AvailabilityPage, DeparturesPage, ReservationsPage } from
 import ReportsPage from "./pages/Reports";
 import ObservationsPage from "./pages/Observations";
 import FloatPlansPage from "./pages/FloatPlans";
+import LayoutEditor from "./pages/LayoutEditor";
 import Landing from "./pages/public/Landing";
 import CustomerPage from "./pages/public/CustomerPage";
 import Login, { ForgotPassword, Join, ResetPassword } from "./pages/public/Login";
@@ -30,6 +31,7 @@ export default function App() {
           <Route path="join" element={<Join />} />
           <Route path="m/:code" element={<CustomerPage />} />
           <Route element={<RequireSession />}>
+          <Route path="settings/docks/layout" element={<LayoutEditor />} />
           <Route element={<Layout />}>
             <Route index element={<Dashboard />} />
             <Route path="marina" element={<Navigate to="/marina/map" replace />} />
