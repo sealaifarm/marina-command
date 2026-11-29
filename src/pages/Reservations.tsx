@@ -87,7 +87,7 @@ export function ReservationsPage() {
                 const showEta = active(r) && !!r.eta;
                 const action = active(r) && r.arrival <= t && r.slipId
                   ? <button className="btn sm primary" onClick={() => checkIn(r.id)}><LogIn />Check in</button>
-                  : r.status === "Checked in" && r.departure <= t
+                  : r.status === "Checked in"
                     ? <button className="btn sm primary" onClick={() => checkOut(r.id)}><LogOut />Check out</button>
                     : null;
                 return (

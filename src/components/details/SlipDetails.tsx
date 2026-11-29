@@ -115,7 +115,7 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
                   sub={`${occ.reservation.code} · ${money(reservationTotal(occ.reservation, occ.boat))}`}
                   onClick={() => go({ type: "reservation", id: occ.reservation!.id })}
                 />
-                {occ.reservation.departure <= t && (
+                {(
                   <button className="btn primary block" onClick={() => checkOut(occ.reservation!.id)}><LogOut />Check out {occ.boat.name}</button>
                 )}
               </div>
