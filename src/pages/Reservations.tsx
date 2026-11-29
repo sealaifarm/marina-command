@@ -5,7 +5,7 @@ import { useStore } from "../data/store";
 import type { Reservation } from "../data/types";
 import { byId, fullName, slipFreeFor } from "../data/selectors";
 import { fmtDay, fmtTime, today } from "../lib/date";
-import { Empty, PageHead, SlipChip } from "../components/ui";
+import { Confirm, Empty, PageHead, SlipChip } from "../components/ui";
 import { SlipPicker } from "../components/SlipPicker";
 
 export function AssignSlipButton({ r, small }: { r: Reservation; small?: boolean }) {
@@ -32,16 +32,27 @@ export function AssignSlipButton({ r, small }: { r: Reservation; small?: boolean
 export function CheckInButton({ r, small }: { r: Reservation; small?: boolean }) {
   const { state, assignSlip, checkIn } = useStore();
   const [choosing, setChoosing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const boat = byId(state.boats, r.boatId);
   const t = today();
   const from = r.arrival < t ? r.arrival : t;
   const slip = byId(state.slips, r.slipId);
   const slipReady = !!slip && (r.arrival <= t || slipFreeFor(state, slip, t, r.arrival, r.id));
+  const go = () => (slipReady ? checkIn(r.id) : setChoosing(true));
   return (
     <>
-      <button className={`btn ${small ? "sm" : ""} primary`} onClick={(e) => { e.stopPropagation(); if (slipReady) checkIn(r.id); else setChoosing(true); }}>
+      <button className={`btn ${small ? "sm" : ""} primary`} onClick={(e) => { e.stopPropagation(); if (r.arrival > t) setConfirming(true); else go(); }}>
         <LogIn />Check in
       </button>
+      {confirming && (
+        <Confirm
+          title="Check in early?"
+          text={<><b>{boat?.name}</b> is booked to arrive {fmtDay(r.arrival)}. Check in today instead?</>}
+          confirmLabel="Check in today"
+          onClose={() => setConfirming(false)}
+          onConfirm={go}
+        />
+      )}
       {choosing && boat && (
         <SlipPicker
           boat={boat}
