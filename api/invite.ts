@@ -28,7 +28,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // Caller must be an active manager of this marina
-    const { data: me } = await db.from("memberships").select("role, active").match({ marina_id: invite.marina_id, user_id: user.id }).maybeSingle();
+    const { data: me, error: meErr } = await db.from("memberships").select("role, active").match({ marina_id: invite.marina_id, user_id: user.id }).maybeSingle();
+    if (meErr) throw meErr;
     if (!me || !me.active || me.role !== "Manager") return fail(res, 403, "Only managers can invite people.");
 
     // Already on the team?

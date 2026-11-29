@@ -1,5 +1,5 @@
 -- Marina Command: multi-marina schema with row-level security.
--- Run once in the Supabase SQL editor (or `supabase db push`).
+-- Paste the whole file into the Supabase SQL editor and run it. Safe to run again.
 
 create extension if not exists pgcrypto;
 
@@ -8,7 +8,7 @@ create extension if not exists pgcrypto;
 -- ---------------------------------------------------------------------------
 
 -- One row per marina (tenant). Settings hold check-in time, rates, etc.
-create table public.marinas (
+create table if not exists public.marinas (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   settings jsonb not null default '{}'::jsonb,
@@ -17,7 +17,7 @@ create table public.marinas (
 );
 
 -- Basic person details, one per auth user. Filled automatically on sign-up.
-create table public.profiles (
+create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   email text not null,
   full_name text not null default '',
@@ -26,7 +26,7 @@ create table public.profiles (
 );
 
 -- Who works at which marina, their role and which pages they can open.
-create table public.memberships (
+create table if not exists public.memberships (
   marina_id uuid not null references public.marinas (id) on delete cascade,
   user_id uuid not null references public.profiles (id) on delete cascade,
   role text not null check (role in ('Manager', 'Office', 'Dockhand', 'Maintenance')),
@@ -35,10 +35,10 @@ create table public.memberships (
   created_at timestamptz not null default now(),
   primary key (marina_id, user_id)
 );
-create index memberships_user_idx on public.memberships (user_id);
+create index if not exists memberships_user_idx on public.memberships (user_id);
 
 -- Pending staff invitations. Accepted through the /api/accept-invite function.
-create table public.invitations (
+create table if not exists public.invitations (
   id uuid primary key default gen_random_uuid(),
   marina_id uuid not null references public.marinas (id) on delete cascade,
   email text not null,
@@ -51,12 +51,12 @@ create table public.invitations (
   expires_at timestamptz not null default now() + interval '14 days',
   accepted_at timestamptz
 );
-create index invitations_marina_idx on public.invitations (marina_id);
+create index if not exists invitations_marina_idx on public.invitations (marina_id);
 
 -- All operational data (docks, slips, customers, boats, reservations, tasks,
 -- reports, dock walks, leads, contacts, activity). One row per record, the
 -- record itself in `data`. Every row belongs to exactly one marina.
-create table public.records (
+create table if not exists public.records (
   marina_id uuid not null references public.marinas (id) on delete cascade,
   kind text not null check (kind in ('docks', 'slips', 'customers', 'boats', 'reservations', 'tasks', 'reports', 'walks', 'leads', 'contacts', 'activity')),
   id text not null,
@@ -115,6 +115,7 @@ begin
   return new;
 end;
 $$;
+drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
@@ -122,6 +123,7 @@ create or replace function public.touch_updated_at()
 returns trigger language plpgsql as $$
 begin new.updated_at = now(); new.updated_by = auth.uid(); return new; end;
 $$;
+drop trigger if exists records_touch on public.records;
 create trigger records_touch before update on public.records
   for each row execute function public.touch_updated_at();
 
@@ -139,6 +141,7 @@ begin
   return coalesce(new, old);
 end;
 $$;
+drop trigger if exists memberships_keep_manager on public.memberships;
 create trigger memberships_keep_manager before update or delete on public.memberships
   for each row execute function public.keep_one_manager();
 
@@ -153,34 +156,62 @@ alter table public.invitations enable row level security;
 alter table public.records enable row level security;
 
 -- Marinas: members can read, managers can edit. Created only through create_marina().
+drop policy if exists "members read marina" on public.marinas;
 create policy "members read marina" on public.marinas for select using (is_member(id));
+drop policy if exists "managers update marina" on public.marinas;
 create policy "managers update marina" on public.marinas for update using (is_manager(id)) with check (is_manager(id));
 
 -- Profiles: you and your co-workers can read; you edit your own.
+drop policy if exists "read own and co-worker profiles" on public.profiles;
 create policy "read own and co-worker profiles" on public.profiles for select
   using (id = auth.uid() or shares_marina(id));
+drop policy if exists "update own profile" on public.profiles;
 create policy "update own profile" on public.profiles for update using (id = auth.uid()) with check (id = auth.uid());
 
 -- Memberships: everyone sees their own; members see their marina's staff; managers manage staff.
+drop policy if exists "read memberships" on public.memberships;
 create policy "read memberships" on public.memberships for select
   using (user_id = auth.uid() or is_member(marina_id));
+drop policy if exists "managers update staff" on public.memberships;
 create policy "managers update staff" on public.memberships for update
   using (is_manager(marina_id)) with check (is_manager(marina_id));
+drop policy if exists "managers remove staff" on public.memberships;
 create policy "managers remove staff" on public.memberships for delete using (is_manager(marina_id));
 
 -- Invitations: managers only. Accepting happens server-side with the service key.
+drop policy if exists "managers read invitations" on public.invitations;
 create policy "managers read invitations" on public.invitations for select using (is_manager(marina_id));
+drop policy if exists "managers delete invitations" on public.invitations;
 create policy "managers delete invitations" on public.invitations for delete using (is_manager(marina_id));
 
 -- Records: active members of the marina can read and write that marina's data only.
+drop policy if exists "members read records" on public.records;
 create policy "members read records" on public.records for select using (is_member(marina_id));
+drop policy if exists "members insert records" on public.records;
 create policy "members insert records" on public.records for insert with check (is_member(marina_id));
+drop policy if exists "members update records" on public.records;
 create policy "members update records" on public.records for update using (is_member(marina_id)) with check (is_member(marina_id));
+drop policy if exists "members delete records" on public.records;
 create policy "members delete records" on public.records for delete using (is_member(marina_id));
 
 -- ---------------------------------------------------------------------------
 -- Live updates between staff
 -- ---------------------------------------------------------------------------
 alter table public.records replica identity full;
-alter publication supabase_realtime add table public.records;
-alter publication supabase_realtime add table public.memberships;
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'records') then
+    alter publication supabase_realtime add table public.records;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'memberships') then
+    alter publication supabase_realtime add table public.memberships;
+  end if;
+end $$;
+
+-- Profiles for anyone who signed up before this ran
+insert into public.profiles (id, email, full_name)
+select id, email, coalesce(raw_user_meta_data ->> 'full_name', '') from auth.users
+on conflict (id) do nothing;
+
+-- Make the new tables visible to the API right away
+notify pgrst, 'reload schema';

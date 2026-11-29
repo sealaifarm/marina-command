@@ -8,7 +8,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const token = String(req.query.token ?? "");
     if (!token) return fail(res, 400, "This invitation link is incomplete.");
     const db = admin();
-    const { data: inv } = await db.from("invitations").select("email, full_name, role, marina_id, expires_at, accepted_at").eq("token", token).maybeSingle();
+    const { data: inv, error: invErr } = await db.from("invitations").select("email, full_name, role, marina_id, expires_at, accepted_at").eq("token", token).maybeSingle();
+    if (invErr) throw invErr;
     if (!inv) return fail(res, 404, "This invitation link isn't valid anymore.");
     if (inv.accepted_at) return fail(res, 410, "This invitation has already been used.");
     if (new Date(inv.expires_at) < new Date()) return fail(res, 410, "This invitation has expired.");
