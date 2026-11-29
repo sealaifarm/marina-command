@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  AlertTriangle, CalendarCheck, CalendarPlus, Check, ClipboardList, Footprints, LogIn, LogOut, MapPin, Pencil, QrCode, Sailboat, Trash2, User, UserPlus, X,
+  AlertTriangle, CalendarCheck, CalendarPlus, Check, ClipboardList, Footprints, LogOut, MapPin, Pencil, QrCode, Sailboat, Trash2, User, UserPlus, X,
 } from "lucide-react";
 import { useStore, uid } from "../../data/store";
 import type { Boat, Customer, LeadStatus, Priority, TaskStatus } from "../../data/types";
@@ -11,6 +11,7 @@ import { Confirm, DField, Modal, LeadPill, LinkCard, PriorityPill, ReportPill, S
 import { ContactButtons, History, NotesBox, useGo } from "./common";
 import { EditModal, type FieldDef } from "../EditModal";
 import { SlipPicker } from "../SlipPicker";
+import { CheckInButton } from "../../pages/Reservations";
 import { useUI } from "../Layout";
 import { customerPageUrl, QrPanel } from "../QrCode";
 
@@ -303,18 +304,15 @@ export function ReservationBody({ id }: { id: string }) {
 }
 
 export function ReservationActions({ id }: { id: string }) {
-  const { state, update, checkIn, checkOut, log } = useStore();
+  const { state, update, checkOut, log } = useStore();
   const ui = useUI();
   const [cancel, setCancel] = useState(false);
   const r = byId(state.reservations, id);
   if (!r) return null;
-  const t = today();
   const b = byId(state.boats, r.boatId);
   return (
     <>
-      {(r.status === "Confirmed" || r.status === "Pending") && r.arrival <= t && r.slipId && (
-        <button className="btn primary" onClick={() => checkIn(r.id)}><LogIn />Check in</button>
-      )}
+      {(r.status === "Confirmed" || r.status === "Pending") && <CheckInButton r={r} />}
       {r.status === "Checked in" && <button className="btn primary" onClick={() => checkOut(r.id)}><LogOut />Check out</button>}
       {(r.status === "Pending" || r.status === "Confirmed" || r.status === "Checked in") && (
         <button className="btn" onClick={() => ui.newReservation({ editId: r.id })}><Pencil />Change dates</button>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, CalendarCheck, CalendarPlus, ChevronRight, Info, ClipboardList, LogIn, LogOut, MessageSquareWarning, Sailboat, User, Ban } from "lucide-react";
+import { AlertTriangle, CalendarCheck, CalendarPlus, ChevronRight, Info, ClipboardList, LogOut, MessageSquareWarning, Sailboat, User, Ban } from "lucide-react";
 import { useStore } from "../../data/store";
 import {
   byId, fullName, money, nextArrival, occupant, openTasksForSlip, reservationTotal, slipStatus, STATUS_META, walkEntryHasProblem,
@@ -8,6 +8,7 @@ import { fmtDate, fmtDay, relDay, today, relDayLc } from "../../lib/date";
 import { DField, LinkCard, Modal, Field } from "../ui";
 import { ContactButtons, History, NotesBox, useGo, type HistoryRow } from "./common";
 import { useUI } from "../Layout";
+import { CheckInButton } from "../../pages/Reservations";
 import { isManager } from "../../lib/access";
 
 export function SlipHeader({ slipId }: { slipId: string }) {
@@ -29,7 +30,7 @@ export function SlipHeader({ slipId }: { slipId: string }) {
 }
 
 export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boolean }) {
-  const { state, update, checkIn, checkOut, log } = useStore();
+  const { state, update, checkOut, log } = useStore();
   const go = useGo(inDrawer);
   const slip = byId(state.slips, slipId);
   if (!slip) return null;
@@ -129,7 +130,7 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
       {upcoming.length > 0 && (
         <div className="d-section">
           <h3>Coming up</h3>
-          {upcoming.map((r) => {
+          {upcoming.map((r, i) => {
             const b = byId(state.boats, r.boatId);
             const c = byId(state.customers, r.customerId);
             return (
@@ -140,9 +141,7 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
                   sub={`${fullName(c)} · leaving ${fmtDay(r.departure)}`}
                   onClick={() => go({ type: "reservation", id: r.id })}
                 />
-                {r.arrival <= t && !occ && (
-                  <button className="btn primary block" style={{ marginBottom: 8 }} onClick={() => checkIn(r.id)}><LogIn />Check in {b?.name}</button>
-                )}
+                {i === 0 && !occ && <div style={{ marginBottom: 8 }}><CheckInButton r={r} /></div>}
               </div>
             );
           })}

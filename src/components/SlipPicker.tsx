@@ -85,8 +85,10 @@ export function SlipChooser({ matches, selected, onSelect }: { matches: SlipMatc
 
 /** Pick a slip for an existing reservation. */
 export function SlipPicker({
-  boat, arrival, departure, excludeResId, current, onPick, onClose,
+  boat, arrival, departure, excludeResId, current, onPick, onClose, title, confirmLabel,
 }: {
+  title?: string;
+  confirmLabel?: string;
   boat: BoatSpec & { name?: string };
   arrival: string;
   departure: string;
@@ -99,13 +101,13 @@ export function SlipPicker({
   const [sel, setSel] = useState<string | null>(current ?? null);
   return (
     <Modal
-      title={`Choose a slip${boat.name ? ` for ${boat.name}` : ""}`}
+      title={title ?? `Choose a slip${boat.name ? ` for ${boat.name}` : ""}`}
       size="wide"
       onClose={onClose}
       footer={
         <>
           <button className="btn ghost" onClick={onClose}>Cancel</button>
-          <button className="btn primary" disabled={!sel || sel === current} onClick={() => sel && onPick(sel)}>{sel ? `Assign ${sel}` : "Assign slip"}</button>
+          <button className="btn primary" disabled={!sel || sel === current} onClick={() => sel && onPick(sel)}>{confirmLabel ? (sel ? `${confirmLabel} to ${sel}` : confirmLabel) : sel ? `Assign ${sel}` : "Assign slip"}</button>
         </>
       }
     >

@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { CalendarCheck, LogIn, LogOut, Search } from "lucide-react";
 import { useStore } from "../data/store";
 import type { Reservation } from "../data/types";
-import { byId, fullName } from "../data/selectors";
+import { byId, fullName, slipFreeFor } from "../data/selectors";
 import { fmtDay, fmtTime, today } from "../lib/date";
 import { Empty, PageHead, SlipChip } from "../components/ui";
 import { SlipPicker } from "../components/SlipPicker";
@@ -25,12 +25,46 @@ export function AssignSlipButton({ r, small }: { r: Reservation; small?: boolean
   );
 }
 
+/**
+ * Check a boat in, even before its arrival day. A boat needs a slip that is free from today:
+ * if it has none (or its slip is taken until the booked arrival), staff choose one first.
+ */
+export function CheckInButton({ r, small }: { r: Reservation; small?: boolean }) {
+  const { state, assignSlip, checkIn } = useStore();
+  const [choosing, setChoosing] = useState(false);
+  const boat = byId(state.boats, r.boatId);
+  const t = today();
+  const from = r.arrival < t ? r.arrival : t;
+  const slip = byId(state.slips, r.slipId);
+  const slipReady = !!slip && (r.arrival <= t || slipFreeFor(state, slip, t, r.arrival, r.id));
+  return (
+    <>
+      <button className={`btn ${small ? "sm" : ""} primary`} onClick={(e) => { e.stopPropagation(); if (slipReady) checkIn(r.id); else setChoosing(true); }}>
+        <LogIn />Check in
+      </button>
+      {choosing && boat && (
+        <SlipPicker
+          boat={boat}
+          arrival={from}
+          departure={r.departure}
+          excludeResId={r.id}
+          current={null}
+          title={r.slipId ? `${r.slipId} isn't free yet. Choose a slip for ${boat.name}` : `Choose a slip to check in ${boat.name}`}
+          confirmLabel="Check in"
+          onClose={() => setChoosing(false)}
+          onPick={(id) => { assignSlip(r.id, id); checkIn(r.id); setChoosing(false); }}
+        />
+      )}
+    </>
+  );
+}
+
 type View = "upcoming" | "staying" | "noslip" | "past" | "cancelled" | "all";
 
 const VIEWS: [View, string][] = [["upcoming", "Upcoming"], ["staying", "Staying now"], ["noslip", "Needs a slip"], ["past", "Past"], ["cancelled", "Cancelled"], ["all", "All"]];
 
 export function ReservationsPage() {
-  const { state, open, checkIn, checkOut } = useStore();
+  const { state, open, checkOut } = useStore();
   const [params, setParams] = useSearchParams();
   const raw = params.get("view");
   const view: View = VIEWS.some(([k]) => k === raw) ? (raw as View) : raw === "here" ? "staying" : "upcoming";
@@ -85,8 +119,8 @@ export function ReservationsPage() {
                 const lateIn = active(r) && r.arrival < t;
                 const lateOut = r.status === "Checked in" && r.departure < t;
                 const showEta = active(r) && !!r.eta;
-                const action = active(r) && r.arrival <= t && r.slipId
-                  ? <button className="btn sm primary" onClick={() => checkIn(r.id)}><LogIn />Check in</button>
+                const action = active(r)
+                  ? <CheckInButton r={r} small />
                   : r.status === "Checked in"
                     ? <button className="btn sm primary" onClick={() => checkOut(r.id)}><LogOut />Check out</button>
                     : null;
