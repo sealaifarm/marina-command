@@ -8,6 +8,9 @@ import {
 import { byId } from "../data/selectors";
 import { layoutMarina, type SlipGeom } from "../lib/mapLayout";
 
+/** width of the floating slip panel plus its margin */
+const PANEL_PX = 532;
+
 const MAP_BG = "#E8F1FA";
 const DOCK_GRAY = "#8F9099";
 const TILE_DARK_TEXT = "#1F2A24";
@@ -41,6 +44,7 @@ export default function MarinaMap() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const anim = useRef<number>();
   const internalSel = useRef<string | null>(null);
+  const internalPrev = useRef<string | null>(null);
 
   const info = useMemo(() => {
     const m = new Map<string, { status: SlipStatus; occ: ReturnType<typeof occupant>; attention: boolean; arriving?: ReturnType<typeof nextArrival> }>();
@@ -137,8 +141,9 @@ export default function MarinaMap() {
     if (!g) return;
     const cx = g.x + g.w / 2, cy = g.y + g.h / 2;
     const t = fitAspect({ x: cx - 220, y: cy - 150, w: 440, h: 300 });
-    // on phones the slip panel covers the lower part of the map, so keep the slip near the top
-    if (window.innerWidth <= 720) t.y = cy - t.h * 0.16;
+    // keep the slip clear of the floating panel on the right
+    const el = wrapRef.current;
+    if (el && el.clientWidth > 720) t.x += (PANEL_PX / 2) * (t.w / el.clientWidth);
     animateTo(t);
   }, [layout, animateTo, fitAspect]);
 
@@ -147,19 +152,25 @@ export default function MarinaMap() {
     if (id) next.set("slip", id); else next.delete("slip");
     internalSel.current = id;
     setParams(next, { replace: true });
-    if (id && (zoom || window.innerWidth <= 720)) focusSlip(id);
-    else if (id) setTimeout(() => ensureVisible(id), 260);
+    if (id && zoom) focusSlip(id);
+    else if (id) ensureVisible(id);
+    else if (internalPrev.current) fit(); // closing the panel: back to the whole marina
+    internalPrev.current = id;
   }, [params, setParams, focusSlip]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Only move the map if the slip would end up hidden behind the floating panel. */
   const ensureVisible = (id: string) => {
     const g = layout.slipGeoms.find((x) => x.slip.id === id);
-    if (!g) return;
-    setView((v) => {
-      const inside = g.x >= v.x && g.x + g.w <= v.x + v.w && g.y >= v.y && g.y + g.h <= v.y + v.h;
-      if (inside) return v;
-      const cx = g.x + g.w / 2, cy = g.y + g.h / 2;
-      return { ...v, x: cx - v.w / 2, y: cy - v.h / 2 };
-    });
+    const el = wrapRef.current;
+    if (!g || !el || el.clientWidth <= 720) return;
+    const v = viewRef.current;
+    const k = v.w / el.clientWidth;
+    const visibleRight = v.x + (el.clientWidth - PANEL_PX) * k;
+    const inside = g.x >= v.x && g.x + g.w <= visibleRight && g.y >= v.y && g.y + g.h <= v.y + v.h;
+    if (inside) return;
+    const cx = g.x + g.w / 2, cy = g.y + g.h / 2;
+    const visW = (el.clientWidth - PANEL_PX) * k;
+    animateTo({ ...v, x: cx - visW / 2, y: g.y >= v.y && g.y + g.h <= v.y + v.h ? v.y : cy - v.h / 2 });
   };
 
   // Zoom to the slip when it was chosen from outside the map (deep link or global search)
@@ -178,7 +189,7 @@ export default function MarinaMap() {
     if (d) animateTo(d.bbox);
   };
 
-  useEscape(() => { if (!document.querySelector(".drawer, .modal")) selectSlip(null); }, !!selected);
+  useEscape(() => { if (!document.querySelector(".drawer:not(.map-panel), .modal")) selectSlip(null); }, !!selected);
 
   /* ---------- pan & zoom ---------- */
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -395,7 +406,7 @@ export default function MarinaMap() {
           </div>
         </div>
         {selected && byId(state.slips, selected) && (
-          <aside className="map-panel" key={selected}>
+          <aside className="drawer map-panel" key={selected} role="dialog" aria-label={`Slip ${selected}`}>
             <div className="drawer-head">
               <div className="titles"><SlipHeader slipId={selected} /></div>
               <button className="icon-btn plain" onClick={() => selectSlip(null)} aria-label="Close"><X /></button>

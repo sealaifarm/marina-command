@@ -540,10 +540,8 @@ tbody td { padding: 16px 22px; vertical-align: middle; font-size: 13.5px; }
 .zoom-ctl button:first-child { border-top: 0; }
 .zoom-ctl button:hover { background: var(--gray-soft); }
 .zoom-ctl svg { width: 17px; height: 17px; }
-.map-panel { width: 430px; flex-shrink: 0; background: var(--surface); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; animation: slideIn .22s cubic-bezier(.4, 0, .2, 1); }
 @media (max-width: 1100px) {
   .map-legend { margin-left: 0; }
-  .map-panel { position: absolute; right: 12px; top: 12px; bottom: 12px; width: 400px; border-radius: 22px; border: 0; box-shadow: var(--shadow-drawer); overflow: hidden; z-index: 5; }
 }
 @media (max-width: 720px) {
   .map-toolbar { padding: 10px 12px; gap: 8px; }
@@ -552,7 +550,6 @@ tbody td { padding: 16px 22px; vertical-align: middle; font-size: 13.5px; }
   .dock-seg button { flex: 1; padding: 7px 6px; }
   .map-legend { flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
   .map-legend .pill { flex-shrink: 0; }
-  .map-panel { left: 0; right: 0; top: auto; bottom: 0; width: 100%; max-height: 72%; border-radius: 22px 22px 0 0; animation: rise .22s; }
   .zoom-ctl { left: 12px; bottom: 12px; }
   .has-panel .zoom-ctl { display: none; }
 }
@@ -840,3 +837,6 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
 @media (max-width: 720px) { .add-cards { grid-template-columns: 1fr; } }
 
 .form-section h3 { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+/* the slip panel on the map floats like the record drawers, without dimming the map */
+.drawer.map-panel { z-index: 45; }
