@@ -1,4 +1,4 @@
-import type { Dock, Slip, State } from "../data/types";
+import type { Dock, MapArea, Slip, State } from "../data/types";
 import { defaultSlip, shapeDocks } from "./layout";
 import { sortPlaces } from "../data/selectors";
 
@@ -16,10 +16,14 @@ export interface Draft {
   docks: DraftDock[];
   /** working copies of the slips, keyed to their place by rowId/index; dockId is ignored */
   slips: Slip[];
+  /** text boxes on the layout */
+  areas?: MapArea[];
 }
 
 export interface PublishPlan {
   docks: Dock[];
+  /** text boxes on the layout; undefined leaves the live ones as they are */
+  areas?: MapArea[];
   slips: Slip[];
   slipRenames: Map<string, string>;
   dockRenames: Map<string, string>;
@@ -85,7 +89,8 @@ export function planPublish(state: State, draft: Draft): PublishPlan {
   const seen = new Set<string>(), dup = new Set<string>();
   for (const x of nextSlips) { if (seen.has(x.id)) dup.add(x.id); seen.add(x.id); }
 
-  return { docks, slips: nextSlips, slipRenames, dockRenames, added, removed, blockers, duplicates: [...dup] };
+  const areas = JSON.stringify(draft.areas ?? []) !== JSON.stringify(state.settings.areas ?? []) ? draft.areas ?? [] : undefined;
+  return { docks, areas, slips: nextSlips, slipRenames, dockRenames, added, removed, blockers, duplicates: [...dup] };
 }
 
 const OPEN_TASK = (status: string) => status !== "Done";
@@ -121,6 +126,7 @@ export function applyPlan(s: State, plan: PublishPlan): State {
 
   return {
     ...s,
+    ...(plan.areas ? { settings: { ...s.settings, areas: plan.areas } } : {}),
     docks: sortPlaces("docks", plan.docks),
     slips: sortPlaces("slips", plan.slips),
     boats: s.boats.map((b) => (renamed(b.slipId) ? { ...b, slipId: sr(b.slipId!) } : b)),

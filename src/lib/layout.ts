@@ -1,4 +1,4 @@
-import type { Dock, DockLayout, Power, Slip, SlipNumbering, SlipRow, SlipSize, Walkway } from "../data/types";
+import type { Dock, DockLayout, MapArea, Power, Slip, SlipNumbering, SlipRow, SlipSize, Walkway } from "../data/types";
 
 /*
  * Marina layout geometry, shared by the Marina Map and the layout editor.
@@ -56,6 +56,8 @@ export interface PlacedSlip {
   slip?: Slip;
   /** the slip's size, or the dock's defaults for a slot without a slip yet */
   size: SlipSize;
+  /** side-tie berths: which way the bow points, along the tile's W axis (+1 or -1 in the tile's own frame) */
+  bow?: 1 | -1;
   box: Rect;
 }
 
@@ -76,24 +78,43 @@ export function defaultNumbering(dockId: string): SlipNumbering {
 }
 export const slipLabel = (nb: SlipNumbering, n: number) => `${nb.prefix}${nb.prefix ? nb.separator : ""}${padNum(n, nb.digits)}`;
 
-/** space slot `i` takes along the walkway */
+/** space left between side-tie boats, ft */
+export const TIE_GAP = 4;
+/** space a slip takes along its walkway, by slot */
+export type Extent = (i: number) => number;
+
+/** space slot `i` takes along the walkway, for bow-in slips */
 export const slotWidth = (row: SlipRow, i: number) => row.widths?.[i] ?? row.slipWidth;
+
+/**
+ * How much walkway each slot of a row takes. Bow-in slips: their width. Side-tie berths: the boat length they take, plus a gap.
+ * `slipAt` gives the slip living in a slot, if any; empty slots use the dock's defaults.
+ */
+export function rowExtent(row: SlipRow, dock: Dock, slipAt?: (i: number) => Slip | undefined): Extent {
+  if (row.sideTie) { const d = dockDefaults(dock).length; return (i) => (slipAt?.(i)?.length ?? d) + TIE_GAP; }
+  return (i) => slotWidth(row, i);
+}
+
 /** where slot `i` starts, measured from the walkway's end 1 */
-export function slotStart(row: SlipRow, i: number) {
+export function slotStart(row: SlipRow, i: number, ext: Extent = (j) => slotWidth(row, j)) {
   let a = row.startGap;
-  for (let j = 0; j < i; j++) a += slotWidth(row, j);
+  for (let j = 0; j < i; j++) a += ext(j);
   return a;
 }
 /** walkway length `count` slots need, gaps included */
-export const rowSpan = (row: SlipRow, count: number) => slotStart(row, count) + row.endGap;
+export const rowSpan = (row: SlipRow, count: number, ext?: Extent) => slotStart(row, count, ext) + row.endGap;
 
-export function rowSlots(row: SlipRow, walkLength: number) {
+export function rowSlots(row: SlipRow, walkLength: number, ext?: Extent) {
   if (!row.fill) return Math.max(0, row.count);
-  if (!row.widths || !Object.keys(row.widths).length) return Math.max(0, Math.floor((walkLength - row.startGap - row.endGap) / row.slipWidth + 1e-9));
+  if (!ext && (!row.widths || !Object.keys(row.widths).length)) return Math.max(0, Math.floor((walkLength - row.startGap - row.endGap) / row.slipWidth + 1e-9));
+  const e = ext ?? ((j: number) => slotWidth(row, j));
   let n = 0, a = row.startGap;
-  while (n < 2000 && a + slotWidth(row, n) + row.endGap <= walkLength + 1e-9) { a += slotWidth(row, n); n++; }
+  while (n < 2000 && a + e(n) + row.endGap <= walkLength + 1e-9) { a += e(n); n++; }
   return n;
 }
+
+/** which way side-tie bows point: +1 toward end 2 of the walkway, -1 toward end 1 */
+export const bowToward = (row: SlipRow) => ((row.side === "right") === (row.sideTie === "port") ? 1 : -1);
 
 export function walkGeom(w: Walkway): WalkGeom {
   const p0 = { x: w.x1, y: w.y1 }, p1 = { x: w.x2, y: w.y2 };
@@ -190,16 +211,22 @@ export function shapeDock(dock: Dock, layout: DockLayout, slips: Slip[], others:
     if (!f) continue;
     const n = mul(f.left, row.side === "left" ? 1 : -1);
     const angle = Math.atan2(n.y, n.x) / DEG;
-    const count = rowSlots(row, f.length);
+    const ext = rowExtent(row, dock, (i) => byPlace.get(`${row.id}:${i}`));
+    const count = rowSlots(row, f.length, ext);
+    const tie = !!row.sideTie;
+    // the tile's own W axis runs along the walkway; bows of side-tie boats point along it
+    const yAxis = { x: -Math.sin(angle * DEG), y: Math.cos(angle * DEG) };
+    const bow = tie ? ((dot(mul(f.dir, bowToward(row)), yAxis) > 0 ? 1 : -1) as 1 | -1) : undefined;
     let start = row.startGap;
     for (let i = 0; i < count; i++) {
-      const sw = slotWidth(row, i);
+      const sw = ext(i);
       const along = start + sw / 2;
       start += sw;
       const slip = byPlace.get(`${row.id}:${i}`);
       const size = slipSize(dock, slip);
-      const L = size.length;
-      const W = Math.max(4, sw - SLIP_GAP);
+      // bow-in: as long as the boat, out from the walkway. side-tie: as wide as the beam, out from the walkway
+      const L = tie ? Math.max(4, size.beam) : size.length;
+      const W = tie ? Math.max(4, sw - TIE_GAP) : Math.max(4, sw - SLIP_GAP);
       const c = add(add(f.p0, mul(f.dir, along)), mul(n, f.width / 2 + SLIP_OFFSET + L / 2));
       if (row.hidden?.includes(i)) continue;
       const box = rotBox(c, angle, L, W);
@@ -210,7 +237,7 @@ export function shapeDock(dock: Dock, layout: DockLayout, slips: Slip[], others:
         if (placed.some((q) => tilesOverlap(me, q))) continue;
         if (!slip && avoid.some((q) => q.key !== `${row.id}:${i}` && tilesOverlap(me, q))) continue;
       }
-      placed.push({ key: `${row.id}:${i}`, row, index: i, side: row.side, c, angle, L, W, number: 0, label: "", slip, size, box });
+      placed.push({ key: `${row.id}:${i}`, row, index: i, side: row.side, c, angle, L, W, number: 0, label: "", slip, size, box, bow });
     }
   }
 
@@ -411,13 +438,15 @@ export function allWalkways(docks: Dock[]): WalkGeom[] {
 }
 
 /** Every dock shaped as the map shows it, plus the box around the whole marina. */
-export function shapeMarina(docks: Dock[], slips: Slip[]) {
+export const areaBox = (a: MapArea): Rect => ({ x: a.x, y: a.y, w: a.w, h: a.h });
+
+export function shapeMarina(docks: Dock[], slips: Slip[], areas: MapArea[] = []) {
   const ready = ensureLayouts(docks, slips);
   const byDock = new Map<string, Slip[]>();
   for (const s of ready.slips) { const l = byDock.get(s.dockId); if (l) l.push(s); else byDock.set(s.dockId, [s]); }
   const others = allWalkways(ready.docks);
   const shapes = ready.docks.map((d) => shapeDock(d, d.layout!, byDock.get(d.id) ?? [], others, true));
-  return { shapes, bbox: unionBox(shapes.map((s) => s.bbox)) };
+  return { shapes, bbox: unionBox([...shapes.map((s) => s.bbox), ...areas.map(areaBox)]) };
 }
 
 export function unionBox(boxes: Rect[]): Rect {
@@ -438,7 +467,7 @@ export function newRow(walkwayId: string, side: "left" | "right", o: Partial<Sli
   return { id: lid("r"), walkwayId, side, startGap: 2, endGap: 2, slipWidth: 16, slipLength: 36, fill: true, count: 0, ...o };
 }
 
-export type TemplateKey = "straight" | "l" | "t" | "u" | "main" | "blank";
+export type TemplateKey = "straight" | "l" | "t" | "u" | "main" | "side" | "blank";
 
 /** Each shape is drawn running down the map from (0, 0). Side names here follow the walker. */
 const tw = (id: string, o: Partial<TreeWalkway>): TreeWalkway => ({ id, at: 0, turn: 0, length: 100, width: 8, ...o });
@@ -478,6 +507,10 @@ export const TEMPLATES: { key: TemplateKey; name: string; desc: string; make: ()
       rows.push(newRow(f.id, "left", { slipWidth: 14 }), newRow(f.id, "right", { slipWidth: 14 }));
     }
     return { shape: "Main walkway", defaults: { length: 26, beam: 11, depth: 7 }, walkways, rows };
+  } },
+  { key: "side", name: "Side-tie dock", desc: "Boats lie alongside, like a fuel or main dock", make() {
+    const a = tw(lid("w"), { length: 140, width: 10 });
+    return { shape: "Side-tie", defaults: { length: 40, beam: 14, depth: 10 }, walkways: [a], rows: [newRow(a.id, "left", { startGap: 4, endGap: 4, sideTie: "starboard" }), newRow(a.id, "right", { startGap: 4, endGap: 4, sideTie: "port" })] };
   } },
   { key: "blank", name: "Just a walkway", desc: "Start empty and add slips yourself", make() {
     const a = tw(lid("w"), { length: 80 });

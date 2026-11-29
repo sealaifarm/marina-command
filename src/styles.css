@@ -1041,3 +1041,19 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
   .le-card-foot { flex-direction: column; align-items: stretch; }
   .le-card svg { height: 200px; }
 }
+
+/* layout editor: side-tie, labels */
+.le-seg { display: grid !important; grid-auto-flow: column; grid-auto-columns: 1fr; align-self: stretch !important; }
+.le-seg button { padding: 6px 4px !important; font-size: 12.5px; }
+.le-seg button:disabled { opacity: .55; cursor: default; }
+.le-side .row { flex-wrap: wrap; gap: 6px; }
+.le-row.col { flex-direction: column; align-items: stretch; gap: 6px; }
+.le-row.col textarea.le-text { width: 100%; resize: vertical; min-height: 56px; line-height: 1.35; }
+.le-swatches { display: flex; gap: 6px; }
+.le-swatches button { width: 24px; height: 24px; border-radius: 7px; border: 1.5px dashed; cursor: pointer; padding: 0; }
+.le-swatches button.on { outline: 2px solid var(--ink); outline-offset: 2px; }
+.le-area { cursor: move; }
+.le-canvas.drawing .le-area { cursor: crosshair; }
+.le-h-corner.nw, .le-h-corner.se { cursor: nwse-resize; }
+.le-h-corner.ne, .le-h-corner.sw { cursor: nesw-resize; }
+.area-g.dim { opacity: .45; }

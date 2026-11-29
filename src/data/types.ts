@@ -69,6 +69,12 @@ export interface SlipRow {
   endGap: number;
   /** space each slip takes along the walkway, ft */
   slipWidth: number;
+  /**
+   * Side-tie berths: boats lie alongside the walkway instead of bow-in.
+   * `port` or `starboard` is the side of the boat against the walkway, which also sets which way the bows point.
+   * Each berth is as long as its slip's max boat length (plus a little space) and reaches out as far as its max beam.
+   */
+  sideTie?: "port" | "starboard";
   /** slots with a width of their own, by index */
   widths?: Record<string, number>;
   /** length drawn when neither the slip nor the dock sets a max boat length, ft */
@@ -284,6 +290,17 @@ export interface FloatPlan {
   returnedAt: string | null;
 }
 
+/** A plain box with text drawn on the marina layout, like "Fuel dock" or "Pump-out". In feet, on the layout's plane. */
+export interface MapArea {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  color?: "gray" | "blue" | "green" | "amber" | "red";
+}
+
 export interface MarinaSettings {
   name: string;
   address: string;
@@ -293,6 +310,8 @@ export interface MarinaSettings {
   checkOutTime: string;
   transientRate: number; // per ft per night
   walkReminderDays: number;
+  /** text boxes drawn on the marina layout */
+  areas?: MapArea[];
 }
 
 export interface State {

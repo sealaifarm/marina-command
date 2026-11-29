@@ -6,7 +6,7 @@ import {
   fullName, nextArrival, occupant, openTasksForSlip, slipStatus, STATUS_META, type SlipStatus,
 } from "../data/selectors";
 import { byId } from "../data/selectors";
-import { layoutMarina, type SlipGeom } from "../lib/mapLayout";
+import { AREA_COLORS, areaFont, bowMark, layoutMarina, type SlipGeom } from "../lib/mapLayout";
 
 /** width of the floating slip panel plus its margin */
 const PANEL_PX = 532;
@@ -37,7 +37,7 @@ export default function MarinaMap() {
   const [q, setQ] = useState("");
   const [qOpen, setQOpen] = useState(false);
 
-  const layout = useMemo(() => layoutMarina(state.docks, state.slips), [state.docks, state.slips]);
+  const layout = useMemo(() => layoutMarina(state.docks, state.slips, state.settings.areas), [state.docks, state.slips, state.settings.areas]);
   const full: View = useMemo(() => ({ x: 0, y: 0, w: layout.width, h: layout.height }), [layout]);
   const [view, setView] = useState<View>(full);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -357,6 +357,20 @@ export default function MarinaMap() {
           >
             {/* Water */}
             <rect x={-4000} y={-4000} width={layout.width + 8000} height={layout.height + 8000} fill={MAP_BG} onClick={() => !suppressClick.current && selectSlip(null)} />
+            {/* Text boxes */}
+            {layout.areaGeoms.map(({ area: a, x, y, w, h }) => {
+              const c = AREA_COLORS[a.color ?? "gray"];
+              const lines = a.text.split("\n");
+              const fs = areaFont(a.text, w, h, 26);
+              return (
+                <g key={a.id} pointerEvents="none" className={`area-g ${dockFocus ? "dim" : ""}`}>
+                  <rect x={x} y={y} width={w} height={h} rx={8} fill={c.fill} stroke={c.line} strokeWidth={1.5} strokeDasharray="6 4" />
+                  <text x={x + w / 2} y={y + h / 2 - ((lines.length - 1) * fs * 1.2) / 2} fontSize={fs} fill={c.ink} textAnchor="middle" dominantBaseline="central" fontWeight={600}>
+                    {lines.map((l, i) => <tspan key={i} x={x + w / 2} dy={i ? fs * 1.2 : 0}>{l}</tspan>)}
+                  </text>
+                </g>
+              );
+            })}
             {/* Docks: walkways */}
             {layout.dockGeoms.map((d) => (
               <g key={d.dock.id} className={`dock-g ${dockFocus && dockFocus !== d.dock.id ? "dim" : ""}`} pointerEvents="none">
@@ -399,6 +413,7 @@ export default function MarinaMap() {
                   <g transform={`translate(${g.cx} ${g.cy}) rotate(${g.angle})`}>
                     {sel && <rect x={-g.L / 2 - 3} y={-g.W / 2 - 3} width={g.L + 6} height={g.W + 6} rx={9} fill="none" stroke="var(--ink)" strokeWidth={2} />}
                     <rect className="slip-bg" x={-g.L / 2} y={-g.W / 2} width={g.L} height={g.W} rx={6} fill={TILE[i.status]} stroke={light ? "rgba(0,0,0,.08)" : "none"} strokeWidth={0.8} />
+                    {g.bow && <path d={bowMark(g.L, g.W, g.bow)} fill={ink} opacity={0.4} />}
                   </g>
                   <g transform={tr}>
                     <text x={0} y={nameFits ? -4.5 : 0} className="slip-id" fill={ink}>{g.slip.id}</text>
