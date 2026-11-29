@@ -1,4 +1,4 @@
-import type { BoatLimits, Dock, DockLayout, Power, Slip, SlipNumbering, SlipRow, Walkway } from "../data/types";
+import type { Dock, DockLayout, Power, Slip, SlipNumbering, SlipRow, SlipSize, Walkway } from "../data/types";
 
 /*
  * Marina layout geometry, shared by the Marina Map and the layout editor.
@@ -22,8 +22,7 @@ export const SLIP_GAP = 2.6;
 const SLIP_OFFSET = 1;
 /** distance from a dock's first walkway to its letter badge */
 export const BADGE_OFFSET = 15;
-export const DEFAULT_LIMITS: BoatLimits = { length: 40, beam: 14, draft: 6 };
-export const KEEL_CLEARANCE = 1.5;
+export const DEFAULT_SIZE: SlipSize = { length: 36, beam: 14, depth: 8 };
 
 export interface WalkGeom {
   walkway: Walkway;
@@ -55,8 +54,8 @@ export interface PlacedSlip {
   number: number;
   label: string;
   slip?: Slip;
-  /** limits in effect for this slip */
-  limits: BoatLimits;
+  /** the slip's size, or the dock's defaults for a slot without a slip yet */
+  size: SlipSize;
   box: Rect;
 }
 
@@ -152,19 +151,11 @@ function tilesOverlap(a: Tile, b: Tile) {
 
 /* ---------- shaping a dock ---------- */
 
-export function limitsOf(dock: Dock): BoatLimits | undefined {
-  return dock.limits;
-}
+export const dockDefaults = (dock: Dock): SlipSize => dock.defaults ?? DEFAULT_SIZE;
 
-/** the limits in effect for one slip */
-export function effectiveLimits(dock: Dock, slip: Slip | undefined, row: SlipRow): BoatLimits {
-  const d = dock.limits;
-  const o = slip?.overrides ?? {};
-  return {
-    length: o.length ?? d?.length ?? slip?.length ?? row.slipLength,
-    beam: o.beam ?? d?.beam ?? slip?.width ?? Math.max(6, Math.round(row.slipWidth - 2)),
-    draft: o.draft ?? d?.draft ?? slip?.maxDraft ?? (slip ? slip.depth - KEEL_CLEARANCE : DEFAULT_LIMITS.draft),
-  };
+/** a slip's own size; a slot without a slip yet takes the dock's defaults */
+export function slipSize(dock: Dock, slip: Slip | undefined): SlipSize {
+  return slip ? { length: slip.length, beam: slip.width, depth: slip.depth } : dockDefaults(dock);
 }
 
 /**
@@ -188,8 +179,8 @@ export function shapeDock(dock: Dock, layout: DockLayout, slips: Slip[], others:
     const count = rowSlots(row, f.length);
     for (let i = 0; i < count; i++) {
       const slip = byPlace.get(`${row.id}:${i}`);
-      const limits = effectiveLimits(dock, slip, row);
-      const L = limits.length;
+      const size = slipSize(dock, slip);
+      const L = size.length;
       const W = Math.max(4, row.slipWidth - SLIP_GAP);
       const along = row.startGap + i * row.slipWidth + row.slipWidth / 2;
       const c = add(add(f.p0, mul(f.dir, along)), mul(n, f.width / 2 + SLIP_OFFSET + L / 2));
@@ -202,7 +193,7 @@ export function shapeDock(dock: Dock, layout: DockLayout, slips: Slip[], others:
         if (placed.some((q) => tilesOverlap(me, q))) continue;
         if (!slip && avoid.some((q) => q.key !== `${row.id}:${i}` && tilesOverlap(me, q))) continue;
       }
-      placed.push({ key: `${row.id}:${i}`, row, index: i, side: row.side, c, angle, L, W, number: 0, label: "", slip, limits, box });
+      placed.push({ key: `${row.id}:${i}`, row, index: i, side: row.side, c, angle, L, W, number: 0, label: "", slip, size, box });
     }
   }
 
@@ -224,7 +215,7 @@ export function shapeDock(dock: Dock, layout: DockLayout, slips: Slip[], others:
   }
 
   const first = walkways[0];
-  const badge = first ? add(first.p0, mul(first.dir, -BADGE_OFFSET)) : { x: 0, y: 0 };
+  const badge = layout.label ?? (first ? add(first.p0, mul(first.dir, -BADGE_OFFSET)) : { x: 0, y: 0 });
   let x0 = badge.x - 10, y0 = badge.y - 10, x1 = badge.x + 10, y1 = badge.y + 10;
   const grow = (r: Rect) => { x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); };
   for (const f of walkways) grow(rotBox(mid(f), f.angle, f.length + f.width, f.width));
@@ -435,27 +426,27 @@ export type TemplateKey = "straight" | "l" | "t" | "u" | "main" | "blank";
 /** Each shape is drawn running down the map from (0, 0). Side names here follow the walker. */
 const tw = (id: string, o: Partial<TreeWalkway>): TreeWalkway => ({ id, at: 0, turn: 0, length: 100, width: 8, ...o });
 
-export const TEMPLATES: { key: TemplateKey; name: string; desc: string; make: () => { walkways: TreeWalkway[]; rows: SlipRow[]; shape: string; limits: BoatLimits } }[] = [
+export const TEMPLATES: { key: TemplateKey; name: string; desc: string; make: () => { walkways: TreeWalkway[]; rows: SlipRow[]; shape: string; defaults: SlipSize } }[] = [
   { key: "straight", name: "Straight", desc: "One walkway with slips on both sides", make() {
     const a = tw(lid("w"), { length: 150 });
-    return { shape: "Straight", limits: { length: 36, beam: 14, draft: 6 }, walkways: [a], rows: [newRow(a.id, "left", { startGap: 8 }), newRow(a.id, "right", { startGap: 8 })] };
+    return { shape: "Straight", defaults: { length: 36, beam: 14, depth: 8 }, walkways: [a], rows: [newRow(a.id, "left", { startGap: 8 }), newRow(a.id, "right", { startGap: 8 })] };
   } },
   { key: "l", name: "L-shape", desc: "A walkway that turns at the end", make() {
     const a = tw(lid("w"), { length: 120 });
     const b = tw(lid("w"), { parentId: a.id, at: "end", turn: -90, length: 110 });
-    return { shape: "L-shape", limits: { length: 38, beam: 14, draft: 6 }, walkways: [a, b], rows: [newRow(a.id, "left", { startGap: 8 }), newRow(a.id, "right", { startGap: 8 }), newRow(b.id, "left"), newRow(b.id, "right")] };
+    return { shape: "L-shape", defaults: { length: 38, beam: 14, depth: 8 }, walkways: [a, b], rows: [newRow(a.id, "left", { startGap: 8 }), newRow(a.id, "right", { startGap: 8 }), newRow(b.id, "left"), newRow(b.id, "right")] };
   } },
   { key: "t", name: "T-shape", desc: "A stem with a wide head for big boats", make() {
     const a = tw(lid("w"), { length: 130 });
     const b = tw(lid("w"), { parentId: a.id, at: "end", turn: 90, centered: true, length: 150, width: 10 });
-    return { shape: "T-shape", limits: { length: 36, beam: 14, draft: 6 }, walkways: [a, b], rows: [newRow(a.id, "left", { startGap: 8 }), newRow(a.id, "right", { startGap: 8 }), newRow(b.id, "left", { slipWidth: 22, slipLength: 55 })] };
+    return { shape: "T-shape", defaults: { length: 36, beam: 14, depth: 8 }, walkways: [a, b], rows: [newRow(a.id, "left", { startGap: 8 }), newRow(a.id, "right", { startGap: 8 }), newRow(b.id, "left", { slipWidth: 22, slipLength: 55 })] };
   } },
   { key: "u", name: "U-shape", desc: "Two arms joined by a main walkway", make() {
     const s = tw(lid("w"), { length: 24 });
     const h = tw(lid("w"), { parentId: s.id, at: "end", turn: -90, centered: true, length: 170 });
     const l1 = tw(lid("w"), { parentId: h.id, at: 0, turn: 90, length: 130 });
     const l2 = tw(lid("w"), { parentId: h.id, at: "end", turn: 90, length: 130 });
-    return { shape: "U-shape", limits: { length: 34, beam: 13, draft: 6 }, walkways: [s, h, l1, l2], rows: [
+    return { shape: "U-shape", defaults: { length: 34, beam: 13, depth: 8 }, walkways: [s, h, l1, l2], rows: [
       newRow(l1.id, "left"), newRow(l1.id, "right"), newRow(h.id, "right", { slipWidth: 15 }), newRow(l2.id, "left"), newRow(l2.id, "right"),
     ] };
   } },
@@ -469,29 +460,29 @@ export const TEMPLATES: { key: TemplateKey; name: string; desc: string; make: ()
       walkways.push(f);
       rows.push(newRow(f.id, "left", { slipWidth: 14 }), newRow(f.id, "right", { slipWidth: 14 }));
     }
-    return { shape: "Main walkway", limits: { length: 26, beam: 11, draft: 5 }, walkways, rows };
+    return { shape: "Main walkway", defaults: { length: 26, beam: 11, depth: 7 }, walkways, rows };
   } },
   { key: "blank", name: "Just a walkway", desc: "Start empty and add slips yourself", make() {
     const a = tw(lid("w"), { length: 80 });
-    return { shape: "Custom", limits: { ...DEFAULT_LIMITS }, walkways: [a], rows: [] };
+    return { shape: "Custom", defaults: { ...DEFAULT_SIZE }, walkways: [a], rows: [] };
   } },
 ];
 
-/** A shape's layout with its first walkway starting at (x, y), and the dock limits it suggests. */
-export function templateLayout(key: TemplateKey, dockId: string, x: number, y: number): { layout: DockLayout; limits: BoatLimits } {
+/** A shape's layout with its first walkway starting at (x, y), and the slip sizes it suggests. */
+export function templateLayout(key: TemplateKey, dockId: string, x: number, y: number): { layout: DockLayout; defaults: SlipSize } {
   const t = TEMPLATES.find((k) => k.key === key)!.make();
   const walkways = treeToSegments({ x, y, heading: 0, walkways: t.walkways, rows: t.rows });
-  return { layout: { version: 2, walkways, rows: t.rows, numbering: defaultNumbering(dockId), shape: t.shape }, limits: t.limits };
+  return { layout: { version: 2, walkways, rows: t.rows, numbering: defaultNumbering(dockId), shape: t.shape }, defaults: t.defaults };
 }
 
 /** Specs for a slip that a row just created. */
 export function defaultSlip(dock: Dock, row: SlipRow, index: number, label: string, number: number): Slip {
-  const lim = dock.limits ?? DEFAULT_LIMITS;
+  const lim = dockDefaults(dock);
   const power: Power[] = lim.length >= 45 ? ["50A", "100A"] : lim.length >= 32 ? ["30A", "50A"] : ["30A"];
   const transient = /guest|transient|visitor/i.test(`${dock.name} ${dock.description}`);
   return {
     id: label, dockId: dock.id, number, side: row.side, rowId: row.id, index,
-    length: lim.length, width: lim.beam, maxDraft: lim.draft, depth: Math.round((lim.draft + KEEL_CLEARANCE) * 10) / 10,
+    length: lim.length, width: lim.beam, depth: lim.depth,
     power, water: true, type: transient ? "transient" : "annual", notes: "",
   };
 }

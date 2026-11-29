@@ -1,5 +1,6 @@
 import type { Dock, Slip, State } from "../data/types";
 import { defaultSlip, shapeDocks } from "./layout";
+import { sortPlaces } from "../data/selectors";
 
 /*
  * Turning an edited layout into the marina's real docks and slips.
@@ -57,18 +58,21 @@ export function planPublish(state: State, draft: Draft): PublishPlan {
     const { origId, key: _key, ...dock } = d;
     if (origId && origId !== dock.id) dockRenames.set(origId, dock.id);
     docks.push(dock);
-    const sh = shapes[di];
-    for (const p of sh.slips) {
-      const place = { id: p.label, dockId: dock.id, number: p.number, side: p.side, rowId: p.row.id, index: p.index };
-      const specs = { length: p.limits.length, width: p.limits.beam, maxDraft: p.limits.draft };
-      if (p.slip && orig.has(p.slip.id)) {
+    for (const p of shapes[di].slips) {
+      // the layout owns a slip's place, name and size; everything else (services, use, status, notes) is taken
+      // from the live slip, so changes made elsewhere while the layout was being edited are kept
+      const owned = {
+        id: p.label, dockId: dock.id, number: p.number, side: p.side, rowId: p.row.id, index: p.index,
+        name: p.slip?.name?.trim() || undefined, length: p.size.length, width: p.size.beam, depth: p.size.depth,
+      };
+      const live = p.slip ? orig.get(p.slip.id) : undefined;
+      if (live && p.slip) {
         if (p.slip.id !== p.label) slipRenames.set(p.slip.id, p.label);
         kept.add(p.slip.id);
-        nextSlips.push({ ...p.slip, ...place, ...specs });
+        nextSlips.push({ ...live, ...owned });
       } else {
         const base = p.slip ?? defaultSlip(dock, p.row, p.index, p.label, p.number);
-        const s: Slip = { ...base, ...place, ...specs };
-        if (!p.slip) s.depth = Math.max(s.depth, Math.round((specs.maxDraft + 1.5) * 10) / 10);
+        const s: Slip = { ...base, ...owned };
         nextSlips.push(s);
         added.push(s);
       }
@@ -84,25 +88,63 @@ export function planPublish(state: State, draft: Draft): PublishPlan {
   return { docks, slips: nextSlips, slipRenames, dockRenames, added, removed, blockers, duplicates: [...dup] };
 }
 
-/** The state after publishing: new docks and slips, and every reference moved to renamed slips and docks. */
+const OPEN_TASK = (status: string) => status !== "Done";
+const OPEN_REPORT = (status: string) => status !== "Resolved";
+
+/**
+ * The state after publishing: new docks and slips, and every reference moved to renamed slips and docks.
+ * - Boats and active reservations never point at a removed slip (planPublish blocks that).
+ * - Open tasks, open reports and boats still out on a float plan that point at a removed slip move to its dock.
+ *   Finished ones keep the old slip number as history.
+ * - A dock walk in progress drops removed slips and gains the dock's new ones.
+ */
 export function applyPlan(s: State, plan: PublishPlan): State {
   const dr = (id: string | null | undefined) => (id ? plan.dockRenames.get(id) ?? id : id);
-  // open work on a slip that no longer exists moves to its dock
-  const gone = new Set(plan.removed.map((x) => x.id));
-  for (const x of plan.slips) gone.delete(x.id);
-  const anyRename = plan.slipRenames.size > 0 || plan.dockRenames.size > 0 || gone.size > 0;
-  const sr = (id: string | null | undefined) => (id ? (gone.has(id) ? null : plan.slipRenames.get(id) ?? id) : id);
-  const remap = <T extends object>(list: T[], f: (x: T) => T) => (anyRename ? list.map(f) : list);
+  const liveIds = new Set(plan.slips.map((x) => x.id));
+  const gone = new Set(plan.removed.map((x) => x.id).filter((id) => !liveIds.has(id)));
+  const sr = (id: string) => plan.slipRenames.get(id) ?? id;
+  const renamed = (id: string | null | undefined) => !!id && plan.slipRenames.has(id);
+  const movesDock = (id: string | null | undefined) => !!id && plan.dockRenames.has(id);
+  const dockOfRemoved = new Map(plan.removed.map((x) => [x.id, dr(x.dockId)!]));
+  const addedByDock = new Map<string, Slip[]>();
+  for (const x of plan.added) { const l = addedByDock.get(x.dockId); if (l) l.push(x); else addedByDock.set(x.dockId, [x]); }
+
+  /** a slip reference on an open record: renamed, or moved to the dock when its slip is gone */
+  const openRef = <T extends { slipId: string | null; dockId: string | null }>(x: T): T => {
+    if (x.slipId && gone.has(x.slipId)) return { ...x, slipId: null, dockId: dockOfRemoved.get(x.slipId) ?? dr(x.dockId) ?? null };
+    if (renamed(x.slipId) || movesDock(x.dockId)) return { ...x, slipId: x.slipId ? sr(x.slipId) : null, dockId: dr(x.dockId) ?? null };
+    return x;
+  };
+  /** a slip reference kept as history: renamed if the slip lives on, left as it was if the slip is gone */
+  const histRef = <T extends { slipId: string | null; dockId: string | null }>(x: T): T =>
+    renamed(x.slipId) || movesDock(x.dockId) ? { ...x, slipId: x.slipId ? sr(x.slipId) : null, dockId: dr(x.dockId) ?? null } : x;
+
   return {
     ...s,
-    docks: plan.docks,
-    slips: plan.slips,
-    boats: remap(s.boats, (b) => (b.slipId && plan.slipRenames.has(b.slipId) ? { ...b, slipId: sr(b.slipId)! } : b)),
-    reservations: remap(s.reservations, (r) => (r.slipId && plan.slipRenames.has(r.slipId) ? { ...r, slipId: sr(r.slipId)! } : r)),
-    tasks: remap(s.tasks, (t) => (plan.slipRenames.has(t.slipId ?? "") || gone.has(t.slipId ?? "") || plan.dockRenames.has(t.dockId ?? "") ? { ...t, slipId: sr(t.slipId) ?? null, dockId: dr(t.dockId) ?? null } : t)),
-    reports: remap(s.reports, (r) => (plan.slipRenames.has(r.slipId ?? "") || gone.has(r.slipId ?? "") || plan.dockRenames.has(r.dockId ?? "") ? { ...r, slipId: sr(r.slipId) ?? null, dockId: dr(r.dockId) ?? null } : r)),
-    walks: remap(s.walks, (w) => ({ ...w, dockId: dr(w.dockId)!, entries: w.entries.map((e) => (plan.slipRenames.has(e.slipId) ? { ...e, slipId: sr(e.slipId)! } : e)) })),
-    floatPlans: remap(s.floatPlans, (f) => (f.slipId && (plan.slipRenames.has(f.slipId) || gone.has(f.slipId)) ? { ...f, slipId: sr(f.slipId) ?? null } : f)),
-    activity: remap(s.activity, (a) => (a.slipId && plan.slipRenames.has(a.slipId) ? { ...a, slipId: sr(a.slipId) } : a)),
+    docks: sortPlaces("docks", plan.docks),
+    slips: sortPlaces("slips", plan.slips),
+    boats: s.boats.map((b) => (renamed(b.slipId) ? { ...b, slipId: sr(b.slipId!) } : b)),
+    reservations: s.reservations.map((r) => (renamed(r.slipId) ? { ...r, slipId: sr(r.slipId!) } : r)),
+    tasks: s.tasks.map((t) => (OPEN_TASK(t.status) ? openRef(t) : histRef(t))),
+    reports: s.reports.map((r) => (OPEN_REPORT(r.status) ? openRef(r) : histRef(r))),
+    walks: s.walks.map((w) => {
+      let entries = w.entries.map((e) => (renamed(e.slipId) ? { ...e, slipId: sr(e.slipId) } : e));
+      const dockId = dr(w.dockId)!;
+      if (!w.completedAt) {
+        entries = entries.filter((e) => !gone.has(e.slipId) || e.occupancy || e.note || e.issues.length);
+        const have = new Set(entries.map((e) => e.slipId));
+        for (const x of addedByDock.get(dockId) ?? []) {
+          if (!have.has(x.id)) entries.push({ slipId: x.id, occupancy: null, match: null, otherBoat: "", issues: [], note: "", expectedBoatId: null });
+        }
+      }
+      const changed = dockId !== w.dockId || entries.length !== w.entries.length || entries.some((e, i) => e !== w.entries[i]);
+      return changed ? { ...w, dockId, entries } : w;
+    }),
+    floatPlans: s.floatPlans.map((f) => {
+      if (!f.slipId) return f;
+      if (gone.has(f.slipId)) return f.status === "Out" ? { ...f, slipId: null } : f;
+      return renamed(f.slipId) ? { ...f, slipId: sr(f.slipId) } : f;
+    }),
+    activity: s.activity.map((a) => (renamed(a.slipId) ? { ...a, slipId: sr(a.slipId!) } : a)),
   };
 }

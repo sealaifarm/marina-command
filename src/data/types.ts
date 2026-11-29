@@ -6,14 +6,15 @@ export interface Dock {
   description: string;
   /** Physical shape, drawn on the map. Docks saved before the layout editor have none and are drawn as a straight dock. */
   layout?: DockLayout;
-  /** largest boat every slip on this dock takes, unless a slip overrides it (ft) */
-  limits?: BoatLimits;
+  /** sizes a new slip on this dock starts with; each slip keeps its own size once set */
+  defaults?: SlipSize;
 }
 
-export interface BoatLimits {
+/** a slip's size: the longest and widest boat it takes, and the water depth at low tide (ft) */
+export interface SlipSize {
   length: number;
   beam: number;
-  draft: number;
+  depth: number;
 }
 
 /*
@@ -28,6 +29,8 @@ export interface DockLayout {
   numbering: SlipNumbering;
   /** a locked dock can't be moved or reshaped by accident */
   locked?: boolean;
+  /** where the dock's letter sits on the map, when moved by hand */
+  label?: { x: number; y: number };
   /** template it started from, for display only */
   shape?: string;
 }
@@ -96,10 +99,6 @@ export interface Slip {
   index?: number;
   /** a name chosen by hand ("Fuel 1"); otherwise the dock's numbering names it */
   name?: string;
-  /** limits that differ from the dock's; length, width and maxDraft hold the values in effect */
-  overrides?: Partial<BoatLimits>;
-  /** deepest draft this slip takes, ft. Older slips without it use depth minus the keel clearance. */
-  maxDraft?: number;
 }
 
 export interface Customer {

@@ -323,8 +323,8 @@ export default function MarinaMap() {
           <button className={!dockFocus ? "on" : ""} onClick={() => focusDock(null)}>All</button>
           {state.docks.map((d) => <button key={d.id} className={dockFocus === d.id ? "on" : ""} onClick={() => focusDock(dockFocus === d.id ? null : d.id)}>Dock {d.id}</button>)}
         </div>
-        {canOpen(me, "/settings/docks") && state.docks.length > 0 && (
-          <Link className="btn sm map-edit" to={`/settings/docks/layout${dockFocus ? `?dock=${dockFocus}` : ""}`} title="Change the shape of your docks"><PenLine />Edit layout</Link>
+        {canOpen(me, "/settings/layout") && state.docks.length > 0 && (
+          <Link className="btn sm map-edit" to={`/settings/layout/edit${dockFocus ? `?dock=${dockFocus}` : ""}`} title="Change the shape of your docks"><PenLine />Edit layout</Link>
         )}
         <div className="map-legend">
           {legend.map((l) => (
@@ -341,7 +341,7 @@ export default function MarinaMap() {
         <div className="map-canvas" ref={wrapRef}>
           {state.docks.length === 0 && (
             <div className="map-empty">
-              <div className="card"><Empty icon={<Anchor />} text="Your docks will appear here once they're added." action={canOpen(me, "/settings/docks") ? <Link className="btn primary" to="/settings/docks/layout?add=1"><Plus />Draw your docks</Link> : undefined} /></div>
+              <div className="card"><Empty icon={<Anchor />} text="Your docks will appear here once they're added." action={canOpen(me, "/settings/layout") ? <Link className="btn primary" to="/settings/layout/edit?add=1"><Plus />Draw your docks</Link> : undefined} /></div>
             </div>
           )}
           <svg

@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, ArrowLeftRight, Check, ChevronRight, Copy, Lock, Maximize, Minus, MousePointer2, PenLine, Plus,
+  AlertTriangle, Anchor, ArrowDown, ArrowLeft, ArrowUp, ArrowLeftRight, Check, ChevronRight, Copy, Keyboard, Lock, Maximize, Minus, MousePointer2, PenLine, Plus,
   Redo2, RotateCw, Shapes, Trash2, Undo2, Unlock, X,
 } from "lucide-react";
 import { useStore } from "../data/store";
-import type { BoatLimits, Dock, Power, Slip, SlipNumbering, SlipRow, Walkway } from "../data/types";
+import { Empty, PageHead } from "../components/ui";
+import type { Dock, Slip, SlipNumbering, SlipRow, SlipSize, Walkway } from "../data/types";
 import { byId } from "../data/selectors";
 import { canOpen } from "../lib/access";
-import { maxDraftOf } from "../lib/recommend";
+import { DEPTH_CLEARANCE } from "../lib/recommend";
 import {
-  add, allWalkways, closestOnSegment, DEFAULT_LIMITS, defaultNumbering, defaultSlip, ensureLayouts, lid, mid, mul, newRow, rowSlots, shapeDock, shapeDocks,
+  add, allWalkways, closestOnSegment, DEFAULT_SIZE, defaultNumbering, dockDefaults, defaultSlip, ensureLayouts, lid, mid, mul, newRow, rowSlots, shapeDock, shapeDocks,
   slipLabel, sub, TEMPLATES, templateLayout, unionBox, walkGeom,
   type DockShape, type PlacedSlip, type Pt, type Rect, type TemplateKey, type WalkGeom,
 } from "../lib/layout";
@@ -35,14 +36,25 @@ type Snap = { pt: Pt; kind: "end" | "line"; d: number; f: WalkGeom };
 type Link = { child: string; end: 1 | 2; parent: string; t: number; free: boolean };
 type DragState =
   | { kind: "pan"; sx: number; sy: number; view: View; moved: boolean; click?: Click }
-  | { kind: "dock"; key: string; w0: Pt; orig: Walkway[]; moved: boolean; before: Draft; click: Click }
+  | { kind: "dock"; key: string; w0: Pt; orig: Walkway[]; label0?: Pt; moved: boolean; before: Draft; click: Click }
+  | { kind: "label"; key: string; w0: Pt; label0: Pt; moved: boolean; before: Draft; click: Click }
   | { kind: "walk"; key: string; walk: string; w0: Pt; orig: Walkway[]; links: Link[]; moved: boolean; before: Draft; click: Click }
   | { kind: "end"; key: string; walk: string; end: 1 | 2; orig: Walkway[]; links: Link[]; moved: boolean; before: Draft }
-  | { kind: "turn"; key: string; center: Pt; a0: number; orig: Walkway[]; moved: boolean; before: Draft }
+  | { kind: "turn"; key: string; center: Pt; a0: number; orig: Walkway[]; label0?: Pt; moved: boolean; before: Draft }
   | { kind: "draw"; start: Pt; startSnap: Snap | null; cur: Pt; snap: Snap | null; moved: boolean; sx: number; sy: number }
   | { kind: "pinch"; dist: number; view: View };
 
-const DRAFT_KEY = "marina-command:layout-draft-v2";
+type Clip =
+  | { kind: "dock"; dock: DraftDock; slips: Slip[] }
+  | { kind: "walk"; dockKey: string; walkway: Walkway; rows: SlipRow[]; slips: Slip[] }
+  | { kind: "size"; size: SlipSize };
+
+/** a new slip with the same size and name as another, in a new place; nothing about its use or status comes along */
+const copySlip = (sl: Slip, dockId: string, rowId: string): Slip => ({
+  ...sl, id: `new:${lid("s")}`, dockId, rowId, name: undefined, notes: "", maintenance: undefined, statusOverride: undefined, statusNote: undefined,
+});
+
+const DRAFT_KEY = "marina-command:layout-draft-v3";
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const DEG = Math.PI / 180;
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -121,47 +133,46 @@ function follow(orig: Walkway[], next: Map<string, Walkway>, links: Link[], move
   }
 }
 
-/** what the saved draft was started from, so a draft made before someone else published is not reused */
+/**
+ * The part of the live data the layout owns: docks, and each slip's place, name and size.
+ * A draft remembers it, so a draft started before someone else changed the layout is never published over theirs.
+ */
 function signature(docks: Dock[], slips: Slip[]) {
-  return JSON.stringify([docks, slips.map((s) => [s.id, s.rowId, s.index, s.length, s.width, s.depth, s.maxDraft, s.overrides, s.name, s.power, s.water]).sort()]);
+  return JSON.stringify([docks, slips.map((s) => [s.id, s.dockId, s.rowId, s.index, s.name, s.length, s.width, s.depth]).sort()]);
 }
 
 function mostCommon(vals: number[], fallback: number) {
   if (!vals.length) return fallback;
   const c = new Map<number, number>();
   for (const v of vals) c.set(v, (c.get(v) ?? 0) + 1);
-  return [...c.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
+  const [top, n] = [...c.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+  if (n > 1) return top;
+  const sorted = [...vals].sort((a, b) => a - b); // every size different: take the middle one
+  return sorted[Math.floor((sorted.length - 1) / 2)];
 }
 
-/** The live docks as a draft. Docks without boat limits get the most common slip size as theirs; slips that differ keep theirs as overrides. */
+/** The live docks as a draft. A dock without slip-size defaults starts with its most common slip size. */
 function freshDraft(docks: Dock[], slips: Slip[]): Draft {
   const ready = ensureLayouts(docks, slips);
-  const outSlips = ready.slips.map((s) => ({ ...s }));
   const outDocks: DraftDock[] = ready.docks.map((d) => {
-    if (d.limits) return { ...d, key: d.id, origId: d.id };
-    const own = outSlips.filter((s) => s.dockId === d.id);
-    const limits: BoatLimits = {
-      length: mostCommon(own.map((s) => s.length), DEFAULT_LIMITS.length),
-      beam: mostCommon(own.map((s) => s.width), DEFAULT_LIMITS.beam),
-      draft: mostCommon(own.map((s) => r1(maxDraftOf(s))), DEFAULT_LIMITS.draft),
+    if (d.defaults) return { ...d, key: d.id, origId: d.id };
+    const own = ready.slips.filter((s) => s.dockId === d.id);
+    const defaults: SlipSize = {
+      length: mostCommon(own.map((s) => s.length), DEFAULT_SIZE.length),
+      beam: mostCommon(own.map((s) => s.width), DEFAULT_SIZE.beam),
+      depth: mostCommon(own.map((s) => s.depth), DEFAULT_SIZE.depth),
     };
-    for (const s of own) {
-      if (s.overrides) continue;
-      const o: Partial<BoatLimits> = {};
-      if (s.length !== limits.length) o.length = s.length;
-      if (s.width !== limits.beam) o.beam = s.width;
-      if (r1(maxDraftOf(s)) !== limits.draft) o.draft = r1(maxDraftOf(s));
-      if (Object.keys(o).length) s.overrides = o;
-    }
-    return { ...d, limits, key: d.id, origId: d.id };
+    return { ...d, defaults, key: d.id, origId: d.id };
   });
-  return { docks: outDocks, slips: outSlips };
+  return { docks: outDocks, slips: ready.slips };
 }
+
+const differs = (sl: Slip, d: SlipSize) => sl.length !== d.length || sl.width !== d.beam || sl.depth !== d.depth;
 
 export default function LayoutEditor() {
   const { state } = useStore();
   const me = byId(state.staff, state.currentUserId);
-  if (!canOpen(me, "/settings/docks")) return <Navigate to="/marina/map" replace />;
+  if (!canOpen(me, "/settings/layout")) return <Navigate to="/marina/map" replace />;
   return <Editor />;
 }
 
@@ -171,10 +182,16 @@ function Editor() {
   const [params] = useSearchParams();
   const sig = useMemo(() => signature(state.docks, state.slips), [state.docks, state.slips]);
   const [base, setBase] = useState<Draft>(() => freshDraft(state.docks, state.slips));
+  /** the live layout the draft was started from */
+  const [baseSig, setBaseSig] = useState(sig);
   const [draft, setDraftRaw] = useState<Draft>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
-      if (saved?.sig === sig && saved.draft) return saved.draft as Draft;
+      if (saved?.draft && saved.marina === state.settings.name) {
+        if (saved.sig === sig) return saved.draft as Draft;
+        localStorage.removeItem(DRAFT_KEY);
+        setTimeout(() => toast("The layout changed since your last unpublished edits, so they were set aside. You're starting from the current layout."), 0);
+      }
     } catch { /* start fresh */ }
     return base;
   });
@@ -183,8 +200,13 @@ function Editor() {
   const future = useRef<Draft[]>([]);
   const [, force] = useState(0);
   const [sel, setSel] = useState<Sel>(() => {
+    const sid = params.get("slip");
+    const sl = sid ? draft.slips.find((x) => x.id === sid) : undefined;
+    const home = sl ? draft.docks.find((x) => x.layout?.rows.some((r) => r.id === sl.rowId)) : undefined;
+    if (sl && home) return { dock: home.key, walk: null, slips: [`${sl.rowId}:${sl.index}`] };
     const d = params.get("dock");
-    return d && draft.docks.some((x) => x.key === d) ? { ...NONE, dock: d } : NONE;
+    const dk = d ? draft.docks.find((x) => x.key === d || x.id === d) : undefined;
+    return dk ? { ...NONE, dock: dk.key } : NONE;
   });
   const [mode, setMode] = useState<Mode>("edit");
   const [tool, setTool] = useState<Tool>("select");
@@ -195,16 +217,17 @@ function Editor() {
   const [readout, setReadout] = useState<{ x: number; y: number; text: string } | null>(null);
   const [snapMark, setSnapMark] = useState<Pt | null>(null);
   const [drawing, setDrawing] = useState<{ a: Pt; b: Pt } | null>(null);
+  const [keys, setKeys] = useState(false);
 
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(base), [draft, base]);
 
   // keep the draft in this browser so leaving halfway loses nothing
   useEffect(() => {
     try {
-      if (dirty) localStorage.setItem(DRAFT_KEY, JSON.stringify({ sig, draft }));
+      if (dirty) localStorage.setItem(DRAFT_KEY, JSON.stringify({ sig: baseSig, marina: state.settings.name, draft }));
       else localStorage.removeItem(DRAFT_KEY);
     } catch { /* storage full or blocked: the draft still works for this visit */ }
-  }, [draft, dirty, sig]);
+  }, [draft, dirty, baseSig, state.settings.name]);
 
   useEffect(() => { if (restored) toast("Picked up your unpublished layout changes"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -323,9 +346,9 @@ function Editor() {
   const nextLetter = (docks: DraftDock[]) => [...LETTERS].find((c) => !docks.some((d) => d.id === c)) ?? `D${docks.length + 1}`;
 
   /** replace a dock's walkways (by id) without touching anything else */
-  const withWalkways = (cur: Draft, key: string, next: Map<string, Walkway>): Draft => ({
+  const withWalkways = (cur: Draft, key: string, next: Map<string, Walkway>, label?: Pt): Draft => ({
     ...cur,
-    docks: cur.docks.map((d) => (d.key === key ? { ...d, layout: { ...d.layout!, walkways: d.layout!.walkways.map((w) => next.get(w.id) ?? w) } } : d)),
+    docks: cur.docks.map((d) => (d.key === key ? { ...d, layout: { ...d.layout!, walkways: d.layout!.walkways.map((w) => next.get(w.id) ?? w), ...(label ? { label: { x: r1(label.x), y: r1(label.y) } } : {}) } } : d)),
   });
 
   /** change one walkway's ends, bringing along what branches off it */
@@ -349,9 +372,9 @@ function Editor() {
   const addDock = (tpl: TemplateKey) => {
     const letter = nextLetter(draft.docks);
     const at = placeNewDock((x, y) => templateLayout(tpl, letter, x, y), letter);
-    const { layout, limits } = templateLayout(tpl, letter, at.x, at.y);
+    const { layout, defaults } = templateLayout(tpl, letter, at.x, at.y);
     const key = lid("d");
-    const dock: DraftDock = { id: letter, key, name: `Dock ${letter}`, description: "", layout, limits };
+    const dock: DraftDock = { id: letter, key, name: `Dock ${letter}`, description: "", layout, defaults };
     commit((d) => { d.docks.push(dock); });
     setSel({ ...NONE, dock: key });
     setSheet(false);
@@ -394,28 +417,135 @@ function Editor() {
     setSel({ ...NONE, dock: key });
   };
 
-  const duplicateDock = (key: string) => {
-    const src = dockIn(draft, key);
-    const sh = shapeOf(key)!;
-    const letter = nextLetter(draft.docks);
+  /** a copy of a dock (with its slips' sizes and names cleared) moved by (dx, dy) */
+  const insertDock = (src: DraftDock, srcSlips: Slip[], dx: number, dy: number) => {
+    const letter = nextLetter(draftRef.current.docks);
     const nk = lid("d");
-    const dx = Math.round(marinaBox.x + marinaBox.w + 40 - sh.bbox.x);
     commit((d) => {
       const c = clone(src) as DraftDock;
       c.key = nk; c.id = letter; c.origId = undefined; c.name = `Dock ${letter}`; c.description = "";
       const l = c.layout!;
-      l.locked = false;
+      l.locked = undefined;
       if (l.numbering.prefix === src.id) l.numbering.prefix = letter;
+      if (l.label) l.label = { x: l.label.x + dx, y: l.label.y + dy };
       const wmap = new Map(l.walkways.map((w) => [w.id, lid("w")]));
       const rmap = new Map(l.rows.map((r) => [r.id, lid("r")]));
-      l.walkways = l.walkways.map((w) => ({ ...w, id: wmap.get(w.id)!, x1: w.x1 + dx, x2: w.x2 + dx }));
+      l.walkways = l.walkways.map((w) => ({ ...w, id: wmap.get(w.id)!, locked: undefined, x1: r1(w.x1 + dx), x2: r1(w.x2 + dx), y1: r1(w.y1 + dy), y2: r1(w.y2 + dy) }));
       l.rows = l.rows.map((r) => ({ ...r, id: rmap.get(r.id)!, walkwayId: wmap.get(r.walkwayId)! }));
-      // copy slip sizes and services too
-      for (const p of sh.slips) if (p.slip) d.slips.push({ ...clone(p.slip), id: `new:${lid("s")}`, dockId: letter, name: undefined, rowId: rmap.get(p.row.id)!, index: p.index, maintenance: undefined, statusOverride: undefined, statusNote: undefined, notes: "" });
+      for (const sl of srcSlips) if (sl.rowId && rmap.has(sl.rowId)) d.slips.push(copySlip(sl, letter, rmap.get(sl.rowId)!));
       d.docks.push(c);
     });
     setSel({ ...NONE, dock: nk });
     toast(`Added Dock ${letter}`);
+    return nk;
+  };
+  const slipsOfDock = (d: Draft, dock: DraftDock) => { const rows = new Set(dock.layout!.rows.map((r) => r.id)); return d.slips.filter((x) => x.rowId && rows.has(x.rowId)); };
+  const duplicateDock = (key: string) => {
+    const src = dockIn(draftRef.current, key);
+    insertDock(src, slipsOfDock(draftRef.current, src), rightOfMarina(src), 0);
+  };
+
+  /** a copy of a walkway, its slip rows and their slips' sizes, added to a dock and moved by `off` */
+  const insertWalk = (key: string, w: Walkway, rows: SlipRow[], srcSlips: Slip[], off: Pt) => {
+    const target = dockIn(draftRef.current, key);
+    if (target.layout!.locked) { toast(`${target.name} is locked. Unlock it to add walkways.`); return; }
+    const nid = lid("w");
+    commit((d) => {
+      const l = dockIn(d, key).layout!;
+      const rmap = new Map(rows.map((r) => [r.id, lid("r")]));
+      l.walkways.push({ ...w, id: nid, locked: undefined, x1: r1(w.x1 + off.x), y1: r1(w.y1 + off.y), x2: r1(w.x2 + off.x), y2: r1(w.y2 + off.y) });
+      l.rows.push(...rows.map((r) => ({ ...r, id: rmap.get(r.id)!, walkwayId: nid })));
+      for (const sl of srcSlips) if (sl.rowId && rmap.has(sl.rowId)) d.slips.push(copySlip(sl, target.id, rmap.get(sl.rowId)!));
+      l.shape = "Custom";
+    });
+    setSel({ dock: key, walk: nid, slips: [] });
+  };
+  /**
+   * Where a copy of a walkway can go without landing on anything: beside the original on either side,
+   * further out each try, or else to the right of the whole marina.
+   */
+  const freeSpot = (key: string, w: Walkway): Pt => {
+    const f = walkGeom(w);
+    const dk = draftRef.current.docks.find((x) => x.key === key);
+    const reach = dockDefaults(dk ?? { id: "", name: "", description: "" }).length + 4;
+    const step = 2 * reach + w.width + 6;
+    const footprint = (off: Pt): Rect => {
+      const a = add(f.p0, off), b = add(f.p1, off);
+      const pad = reach + w.width / 2;
+      return { x: Math.min(a.x, b.x) - pad * Math.abs(f.left.x) - 1, y: Math.min(a.y, b.y) - pad * Math.abs(f.left.y) - 1, w: Math.abs(a.x - b.x) + 2 * pad * Math.abs(f.left.x) + 2, h: Math.abs(a.y - b.y) + 2 * pad * Math.abs(f.left.y) + 2 };
+    };
+    const hit = (r: Rect) => shapesRef.current.some((sh) => [...sh.slips.map((p) => p.box), ...sh.walkways.map((g) => ({ x: Math.min(g.p0.x, g.p1.x) - g.width / 2, y: Math.min(g.p0.y, g.p1.y) - g.width / 2, w: Math.abs(g.p0.x - g.p1.x) + g.width, h: Math.abs(g.p0.y - g.p1.y) + g.width }))]
+      .some((q) => q.x < r.x + r.w && r.x < q.x + q.w && q.y < r.y + r.h && r.y < q.y + q.h));
+    for (let n = 1; n <= 4; n++) for (const sign of [-1, 1]) {
+      const off = mul(f.left, sign * step * n);
+      if (!hit(footprint(off))) return { x: r1(off.x), y: r1(off.y) };
+    }
+    const fp = footprint({ x: 0, y: 0 });
+    return { x: Math.round(marinaBox.x + marinaBox.w + 40 - fp.x), y: 0 };
+  };
+  /** how far to move a dock so its copy sits to the right of the whole marina */
+  const rightOfMarina = (dock: DraftDock) => {
+    const sh = shapeDock(dock, dock.layout!, draftRef.current.slips);
+    return Math.round(marinaBox.x + marinaBox.w + 40 - sh.bbox.x);
+  };
+
+  /* ---------- copy, paste, duplicate ---------- */
+  const clip = useRef<Clip | null>(null);
+  const copy = () => {
+    const cur = draftRef.current;
+    if (!sel.dock) return;
+    const sh = shapeOf(sel.dock);
+    const dk = dockIn(cur, sel.dock);
+    if (!sh || !dk) return;
+    if (sel.slips.length) {
+      const p = sh.slips.find((x) => x.key === sel.slips[0]);
+      if (p) { clip.current = { kind: "size", size: { ...p.size } }; toast(`Copied the size of ${p.label}. Select slips and paste to give them the same size.`); }
+    } else if (sel.walk) {
+      const w = dk.layout!.walkways.find((x) => x.id === sel.walk)!;
+      const rows = dk.layout!.rows.filter((r) => r.walkwayId === w.id);
+      const rowIds = new Set(rows.map((r) => r.id));
+      clip.current = { kind: "walk", dockKey: dk.key, walkway: clone(w), rows: clone(rows), slips: clone(cur.slips.filter((x) => x.rowId && rowIds.has(x.rowId))) };
+      toast(`Copied ${walkLabel(dk.layout!.walkways, w.id)}`);
+    } else {
+      clip.current = { kind: "dock", dock: clone(dk), slips: clone(slipsOfDock(cur, dk)) };
+      toast(`Copied ${dk.name}`);
+    }
+  };
+  const paste = () => {
+    const c = clip.current;
+    if (!c) { toast("Nothing copied yet. Select a dock, walkway or slip and press Ctrl+C."); return; }
+    if (c.kind === "size") {
+      if (!sel.dock || !sel.slips.length) { toast("Select the slips to give this size, then paste."); return; }
+      const dk = dockIn(draftRef.current, sel.dock);
+      const places = shapeOf(sel.dock)!.slips.filter((p) => sel.slips.includes(p.key));
+      commit((d) => { for (const p of places) { const sl = ensureSlip(d, dk.key, p.row.id, p.index); sl.length = c.size.length; sl.width = c.size.beam; sl.depth = c.size.depth; } });
+      toast(`Pasted the size onto ${places.length} slip${places.length === 1 ? "" : "s"}`);
+      return;
+    }
+    if (c.kind === "dock") { insertDock(c.dock, c.slips, rightOfMarina(c.dock), 0); return; }
+    const key = sel.dock ?? (draftRef.current.docks.some((x) => x.key === c.dockKey) ? c.dockKey : null);
+    if (!key) { toast("Select a dock to paste the walkway into."); return; }
+    insertWalk(key, c.walkway, c.rows, c.slips, freeSpot(key, c.walkway));
+  };
+  const duplicate = () => {
+    const cur = draftRef.current;
+    if (!sel.dock) return;
+    const dk = dockIn(cur, sel.dock);
+    if (sel.walk) {
+      const w = dk.layout!.walkways.find((x) => x.id === sel.walk);
+      if (!w) return;
+      const rows = dk.layout!.rows.filter((r) => r.walkwayId === w.id);
+      const rowIds = new Set(rows.map((r) => r.id));
+      insertWalk(dk.key, w, rows, cur.slips.filter((x) => x.rowId && rowIds.has(x.rowId)), freeSpot(dk.key, w));
+    } else if (!sel.slips.length) duplicateDock(dk.key);
+  };
+  const cutSelection = () => {
+    if (!sel.dock) return;
+    const dk = dockIn(draftRef.current, sel.dock);
+    if (dk.layout!.locked) return;
+    if (sel.slips.length) return; // cutting a slip size makes no sense; copy only
+    if (sel.walk) { if (dk.layout!.walkways.length > 1) removeWalkway(dk.key, sel.walk); }
+    else setConfirmDel(true);
   };
 
   const deleteDock = (key: string) => {
@@ -501,7 +631,7 @@ function Editor() {
     const t = e.target as Element;
     const get = (attr: string) => (t.closest(`[${attr}]`) as Element | null)?.getAttribute(attr) ?? undefined;
     const dockKey = get("data-dock"), slip = get("data-slip"), walk = get("data-walk");
-    const end = get("data-end"), turn = get("data-turn"), plusAt = get("data-plus");
+    const end = get("data-end"), turn = get("data-turn"), plusAt = get("data-plus"), badge = get("data-badge");
     const click: Click = { dock: dockKey, walk, slip, shift: e.shiftKey };
     const cur = draftRef.current;
     const pan = () => { drag.current = { kind: "pan", sx: e.clientX, sy: e.clientY, view: viewRef.current, moved: false, click }; };
@@ -523,14 +653,16 @@ function Editor() {
       drag.current = { kind: "end", key: sel.dock, walk: wid, end: which === "1" ? 1 : 2, orig, links: findLinks(orig), moved: false, before: cur };
     } else if (turn && sel.dock) {
       const sh = shapeOf(sel.dock)!;
-      drag.current = { kind: "turn", key: sel.dock, center: sh.center, a0: angleOf(sub(w, sh.center)), orig: sh.layout.walkways, moved: false, before: cur };
+      drag.current = { kind: "turn", key: sel.dock, center: sh.center, a0: angleOf(sub(w, sh.center)), orig: sh.layout.walkways, label0: sh.layout.label, moved: false, before: cur };
+    } else if (badge && dockKey && !dockIn(cur, dockKey).layout!.locked) {
+      drag.current = { kind: "label", key: dockKey, w0: w, label0: shapeOf(dockKey)!.badge, moved: false, before: cur, click };
     } else if (dockKey) {
       const l = dockIn(cur, dockKey).layout!;
       const ww = walk ? l.walkways.find((x) => x.id === walk) : undefined;
       if (l.locked) pan();
       else if (sel.dock === dockKey && sel.walk && walk === sel.walk && ww && !ww.locked) {
         drag.current = { kind: "walk", key: dockKey, walk, w0: w, orig: l.walkways, links: findLinks(l.walkways), moved: false, before: cur, click };
-      } else drag.current = { kind: "dock", key: dockKey, w0: w, orig: l.walkways, moved: false, before: cur, click };
+      } else drag.current = { kind: "dock", key: dockKey, w0: w, orig: l.walkways, label0: l.label, moved: false, before: cur, click };
     } else pan();
     svgRef.current?.setPointerCapture(e.pointerId);
   };
@@ -588,7 +720,13 @@ function Editor() {
       for (const x of moving) { const [a, b] = ends(x); next.set(x.id, setEnds(x, add(a, delta), add(b, delta))); }
       if (dr.kind === "walk") follow(dr.orig, next, dr.links, [dr.walk]);
       setSnapMark(snap?.pt ?? null);
-      live(dr, withWalkways(cur, dr.key, next));
+      live(dr, withWalkways(cur, dr.key, next, dr.kind === "dock" && dr.label0 ? add(dr.label0, delta) : undefined));
+      return;
+    }
+    if (dr.kind === "label") {
+      if (!dr.moved && dist(w, dr.w0) * ppf < 4) return;
+      if (!dr.moved && sel.dock !== dr.key) setSel({ ...NONE, dock: dr.key });
+      live(dr, withWalkways(cur, dr.key, new Map(), add(dr.label0, sub(w, dr.w0))));
       return;
     }
     if (dr.kind === "end") {
@@ -615,7 +753,7 @@ function Editor() {
       for (const x of dr.orig) { const [a, b] = ends(x); next.set(x.id, setEnds(x, rot(a, dr.center, da), rot(b, dr.center, da))); }
       tip(e, `Turned ${Math.round(da)}°`);
       if (da === 0 && !dr.moved) return;
-      live(dr, withWalkways(cur, dr.key, next));
+      live(dr, withWalkways(cur, dr.key, next, dr.label0 ? rot(dr.label0, dr.center, da) : undefined));
     }
   };
 
@@ -634,7 +772,7 @@ function Editor() {
       const letter = nextLetter(cur.docks);
       const key = lid("d");
       commit((d) => {
-        d.docks.push({ id: letter, key, name: `Dock ${letter}`, description: "", limits: { ...DEFAULT_LIMITS }, layout: { version: 2, walkways: [walkway], rows, numbering: defaultNumbering(letter), shape: "Custom" } });
+        d.docks.push({ id: letter, key, name: `Dock ${letter}`, description: "", defaults: { ...DEFAULT_SIZE }, layout: { version: 2, walkways: [walkway], rows, numbering: defaultNumbering(letter), shape: "Custom" } });
       });
       setSel({ dock: key, walk: nid, slips: [] });
       toast(`Started Dock ${letter}`);
@@ -676,7 +814,21 @@ function Editor() {
       const k = e.key.toLowerCase();
       if (mod && k === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (mod && k === "y") { e.preventDefault(); redo(); return; }
+      if (mode === "edit" && !review && !sheet && mod) {
+        if (k === "c") { e.preventDefault(); copy(); return; }
+        if (k === "x") { e.preventDefault(); copy(); cutSelection(); return; }
+        if (k === "v") { e.preventDefault(); paste(); return; }
+        if (k === "d") { e.preventDefault(); duplicate(); return; }
+        if (k === "a" && sel.dock) {
+          e.preventDefault();
+          const sh = shapeOf(sel.dock);
+          if (sh) setSel({ dock: sel.dock, walk: null, slips: sh.slips.filter((p) => !sel.walk || p.row.walkwayId === sel.walk).map((p) => p.key) });
+          return;
+        }
+      }
+      if (!mod && (e.key === "?" || (k === "/" && e.shiftKey))) { setKeys((v) => !v); return; }
       if (e.key === "Escape") {
+        if (keys) return setKeys(false);
         if (review) return setReview(null);
         if (sheet) return setSheet(false);
         if (plus) return setPlus(null);
@@ -715,6 +867,7 @@ function Editor() {
           else { const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; reshape(x, d.key, ww.id, rot(a, c, turn), rot(b, c, turn)); }
         } else {
           const c = shapeOf(d.key)!.center;
+          if (xl.label) xl.label = mv[e.key] ? { x: xl.label.x + mv[e.key][0], y: xl.label.y + mv[e.key][1] } : rot(xl.label, c, turn);
           xl.walkways = xl.walkways.map((y) => {
             const [a, b] = ends(y);
             if (mv[e.key]) { const dd = { x: mv[e.key][0], y: mv[e.key][1] }; return setEnds(y, add(a, dd), add(b, dd)); }
@@ -728,23 +881,31 @@ function Editor() {
   });
 
   /* ---------- publish ---------- */
+  const stale = dirty && baseSig !== sig;
   const startPublish = () => { setMode("edit"); setTool("select"); setReview(planPublish(state, draft)); setSel(NONE); };
   const confirmPublish = () => {
-    if (!review || review.blockers.length || review.duplicates.length) return;
-    publishLayout(review);
+    if (!review || stale) return;
+    // check again against the data as it is right now: a boat or booking may have moved since the review opened
+    const plan = planPublish(state, draft);
+    const key = (p: PublishPlan) => JSON.stringify([p.blockers.map((b) => b.slip.id), p.duplicates, [...p.slipRenames], p.added.map((x) => x.id), p.removed.map((x) => x.id)]);
+    if (key(plan) !== key(review)) { setReview(plan); toast("Something changed while you were reviewing. Check the updated list."); return; }
+    if (plan.blockers.length || plan.duplicates.length) return;
+    publishLayout(plan);
     try { localStorage.removeItem(DRAFT_KEY); } catch { /* nothing saved */ }
     toast("Layout published. The map now shows your new docks.");
     nav("/marina/map");
   };
   const discard = () => {
-    setDraft(base);
+    const f = freshDraft(state.docks, state.slips);
+    setBase(f); setBaseSig(sig); setDraft(f);
     try { localStorage.removeItem(DRAFT_KEY); } catch { /* nothing saved */ }
     setSel(NONE);
+    setReview(null);
     toast("Changes discarded", { label: "Undo", run: undo });
   };
   // someone else published while this was open: start from theirs if nothing was changed here
   useEffect(() => {
-    if (!dirty) { const f = freshDraft(state.docks, state.slips); setBase(f); setDraftRaw(f); }
+    if (!dirty) { const f = freshDraft(state.docks, state.slips); setBase(f); setDraftRaw(f); setBaseSig(sig); past.current = []; future.current = []; }
   }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- render ---------- */
@@ -762,10 +923,10 @@ function Editor() {
   return (
     <div className="le">
       <header className="le-top">
-        <button className="le-back" onClick={() => nav(-1)} aria-label="Back"><ArrowLeft /><span className="hide-sm">Back</span></button>
+        <button className="le-back" onClick={() => (window.history.state?.idx > 0 ? nav(-1) : nav("/settings/layout"))} aria-label="Back"><ArrowLeft /><span className="hide-sm">Back</span></button>
         <div className="le-title">
           <h1>Marina layout</h1>
-          <span className={`le-chip ${dirty ? "" : "live"}`}><span className="dot" />{dirty ? "Draft, not published" : "Matches the map"}</span>
+          <span className={`le-chip ${stale ? "warn" : dirty ? "" : "live"}`} title={stale ? "Someone changed the layout after you started. Publishing will ask you to start again from theirs." : undefined}><span className="dot" />{stale ? "Layout changed elsewhere" : dirty ? "Draft, not published" : "Matches the map"}</span>
         </div>
         <span className="spacer" />
         <button className="icon-btn" onClick={undo} disabled={!past.current.length} title="Undo (Ctrl+Z)" aria-label="Undo"><Undo2 /></button>
@@ -822,6 +983,8 @@ function Editor() {
               <button className={tool === "draw" ? "on" : ""} onClick={() => setTool(tool === "draw" ? "select" : "draw")} title="Draw a walkway (W)" aria-label="Draw a walkway"><PenLine /></button>
               <div className="sep" />
               <button onClick={() => setSheet(true)} title="Add a dock from a shape (D)" aria-label="Add a dock from a shape"><Shapes /></button>
+              <div className="sep" />
+              <button className={keys ? "on" : ""} onClick={() => setKeys(!keys)} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><Keyboard /></button>
             </div>
           )}
           <div className="zoom-ctl le-zoom">
@@ -831,6 +994,7 @@ function Editor() {
           </div>
           <ScaleBar ppf={ppf} />
           <div className="le-hint">{hint}</div>
+          {keys && edit && <ShortcutsCard onClose={() => setKeys(false)} />}
           {readout && <div className="le-readout" style={{ left: readout.x, top: readout.y }}>{readout.text}</div>}
           {plus && <PlusMenu at={plus} onPick={(k) => addBranch(plus.key, plus.walk, plus.end, k)} onClose={() => setPlus(null)} />}
         </div>
@@ -838,7 +1002,7 @@ function Editor() {
         <aside className="le-insp" aria-label="Details">
           <div className="le-insp-in">
             {review ? (
-              <Review plan={review} onBack={() => setReview(null)} onPublish={confirmPublish} />
+              <Review plan={review} stale={stale} onBack={() => setReview(null)} onPublish={confirmPublish} onDiscard={discard} />
             ) : !edit ? (
               <PreviewPanel shapes={shapes} live={state.slips} onEdit={() => setMode("edit")} />
             ) : !selShape ? (
@@ -926,7 +1090,7 @@ function DockDrawing({ sh, s, ppf, edit, selected, dim, sel, live }: { sh: DockS
         const across = p.L < p.W * 1.4;
         const fs = Math.min(p.W * 0.42, (across ? p.W : p.L) / Math.max(3, p.label.length) * 1.5, 6.5);
         const isNew = !p.slip || p.slip.id.startsWith("new:");
-        const custom = !!(p.slip?.overrides && Object.keys(p.slip.overrides).length);
+        const custom = !!p.slip && differs(p.slip, dockDefaults(sh.dock));
         return (
           <g key={p.key} data-slip={p.key} className="le-slip">
             <rect x={-p.L / 2} y={-p.W / 2} width={p.L} height={p.W} rx={2.4} fill={on ? "var(--le-tile-on)" : fill}
@@ -938,7 +1102,7 @@ function DockDrawing({ sh, s, ppf, edit, selected, dim, sel, live }: { sh: DockS
           </g>
         );
       })}
-      <g className="le-badge">
+      <g className="le-badge" data-badge={key}>
         <rect x={sh.badge.x - 8} y={sh.badge.y - 7} width={16} height={14} rx={4} fill="var(--ink)" />
         <text className="le-lbl" x={sh.badge.x} y={sh.badge.y + 0.3} fontSize={sh.dock.id.length > 1 ? 6.5 : 8} fill="#fff">{sh.dock.id}</text>
         {locked && edit && (
@@ -1197,10 +1361,11 @@ function DockPanel({ sh, docks, commit, go, confirmDel, setConfirmDel, onDuplica
   sh: DockShape; docks: DraftDock[]; commit: Commit; go: Go; confirmDel: boolean; setConfirmDel: (b: boolean) => void;
   onDuplicate: (k: string) => void; onDelete: (k: string) => void; onDraw: () => void; live: ReturnType<typeof useStore>["state"];
 }) {
+  const { toast } = useStore();
   const d = sh.dock as DraftDock;
   const l = sh.layout;
   const nb = l.numbering;
-  const lim = d.limits ?? DEFAULT_LIMITS;
+  const def = dockDefaults(d);
   const locked = !!l.locked;
   const [name, setName] = useState(d.name);
   const [letter, setLetter] = useState(d.id);
@@ -1208,9 +1373,30 @@ function DockPanel({ sh, docks, commit, go, confirmDel, setConfirmDel, onDuplica
   const taken = docks.some((x) => x.key !== d.key && x.id === letter.trim().toUpperCase());
   const set = (fn: (x: DraftDock) => void) => commit((dr) => fn(dr.docks.find((x) => x.key === d.key)!));
   const setNb = (o: Partial<SlipNumbering>) => set((x) => { x.layout!.numbering = { ...x.layout!.numbering, ...o }; });
-  const setLim = (o: Partial<BoatLimits>) => set((x) => { x.limits = { ...(x.limits ?? DEFAULT_LIMITS), ...o }; });
+  /** a new default: slips that had the old default follow it, slips with a size of their own keep theirs */
+  const setDef = (k: keyof SlipSize, v: number) => {
+    const field = k === "beam" ? "width" : k;
+    const old = def[k];
+    let moved = 0, kept = 0;
+    commit((dr) => {
+      const x = dr.docks.find((y) => y.key === d.key)!;
+      x.defaults = { ...dockDefaults(x), [k]: v };
+      for (const p of sh.slips) {
+        const rec = dr.slips.find((y) => y.rowId === p.row.id && y.index === p.index);
+        if (!rec) continue;
+        if (rec[field] === old) { rec[field] = v; moved++; } else kept++;
+      }
+    });
+    if (kept) toast(`${moved} slip${moved === 1 ? "" : "s"} updated. ${kept} with a size of ${kept === 1 ? "its" : "their"} own kept ${kept === 1 ? "it" : "them"}.`);
+  };
+  const applyAll = () => commit((dr) => {
+    for (const p of sh.slips) {
+      const rec = dr.slips.find((y) => y.rowId === p.row.id && y.index === p.index);
+      if (rec) { rec.length = def.length; rec.width = def.beam; rec.depth = def.depth; }
+    }
+  });
   const busy = sh.slips.filter((p) => p.slip && liveUse(live, p.slip.id)).length;
-  const custom = sh.slips.filter((p) => p.slip?.overrides && Object.keys(p.slip.overrides).length).length;
+  const custom = sh.slips.filter((p) => p.slip && differs(p.slip, def)).length;
   const sample = [0, 1, 2].map((i) => slipLabel(nb, nb.start + i)).join(", ");
   const move = (i: number, j: number) => set((x) => { const w = x.layout!.walkways; [w[i], w[j]] = [w[j], w[i]]; });
   return (
@@ -1230,14 +1416,18 @@ function DockPanel({ sh, docks, commit, go, confirmDel, setConfirmDel, onDuplica
         </div>
         <LockToggle locked={locked} what="dock" onChange={(b) => set((x) => { x.layout!.locked = b || undefined; })} />
       </div>
+      {l.label && !locked && <button className="le-link" style={{ alignSelf: "flex-start" }} onClick={() => set((x) => { x.layout!.label = undefined; })}>Put the dock letter back at the start of the dock</button>}
       {taken && <div className="le-note warn">There's already a dock {letter}. Pick another letter.</div>}
-      {locked && <div className="le-note">Locked: the dock can't be moved, turned or reshaped until you unlock it. You can still change names, numbering and boat limits.</div>}
+      {locked && <div className="le-note">Locked: the dock can't be moved, turned or reshaped until you unlock it. You can still change names, numbering and slip sizes.</div>}
 
-      <Section title="Boat limits" aside={custom ? <span className="le-tag">{custom} slip{custom === 1 ? "" : "s"} differ</span> : undefined}>
-        <Num id="le-lim-len" label="Max length" value={lim.length} min={8} max={300} onChange={(v) => setLim({ length: v })} />
-        <Num id="le-lim-beam" label="Max beam" value={lim.beam} min={3} max={90} onChange={(v) => setLim({ beam: v })} />
-        <Num id="le-lim-draft" label="Max draft" value={lim.draft} min={1} max={40} step={0.5} onChange={(v) => setLim({ draft: v })} />
-        <div className="le-fine">Every slip on the dock takes boats up to these sizes. Click a slip to give it its own limits. Slips are drawn as long as their max length.</div>
+      <Section title="Slip size defaults" aside={custom ? <span className="le-tag" title="Slips with a size of their own">{custom} slip{custom === 1 ? "" : "s"} differ</span> : undefined}>
+        <Num id="le-def-len" label="Max boat length" value={def.length} min={8} max={300} onChange={(v) => setDef("length", v)} />
+        <Num id="le-def-beam" label="Max boat beam" value={def.beam} min={3} max={90} onChange={(v) => setDef("beam", v)} />
+        <Num id="le-def-depth" label="Water depth" value={def.depth} min={1} max={80} step={0.5} onChange={(v) => setDef("depth", v)} />
+        <div className="le-fine">
+          New slips on this dock start with these sizes, and slips still on the old default follow a change. A slip given its own size keeps it.
+          {custom > 0 && <> <button className="le-link" onClick={applyAll}>Give all {sh.slips.length} slips these sizes</button></>}
+        </div>
       </Section>
 
       <Section title="Slip numbers">
@@ -1403,11 +1593,11 @@ function WalkPanel({ sh, walkId, commit, go, reshape, onBranch, onRemove }: {
   );
 }
 
-type LimitKey = keyof BoatLimits;
-const LIMIT_FIELDS: { k: LimitKey; label: string; min: number; max: number; step: number }[] = [
-  { k: "length", label: "Max length", min: 8, max: 300, step: 1 },
-  { k: "beam", label: "Max beam", min: 3, max: 90, step: 1 },
-  { k: "draft", label: "Max draft", min: 1, max: 40, step: 0.5 },
+type SizeKey = keyof SlipSize;
+const SIZE_FIELDS: { k: SizeKey; field: "length" | "width" | "depth"; label: string; min: number; max: number; step: number }[] = [
+  { k: "length", field: "length", label: "Max boat length", min: 8, max: 300, step: 1 },
+  { k: "beam", field: "width", label: "Max boat beam", min: 3, max: 90, step: 1 },
+  { k: "depth", field: "depth", label: "Water depth", min: 1, max: 80, step: 0.5 },
 ];
 
 function SlipPanel({ sh, keys, draft, commit, ensureSlip, go, onRemove }: {
@@ -1417,21 +1607,14 @@ function SlipPanel({ sh, keys, draft, commit, ensureSlip, go, onRemove }: {
   const places = keys.map((k) => sh.slips.find((x) => x.key === k)).filter((p): p is PlacedSlip => !!p);
   if (!places.length) return null;
   const one = places.length === 1 ? places[0] : null;
-  const dockLim = d.limits ?? DEFAULT_LIMITS;
+  const def = dockDefaults(d);
   const recs = places.map((p) => draft.slips.find((x) => x.rowId === p.row.id && x.index === p.index));
-  const specs = places.map((p, i) => recs[i] ?? defaultSlip(d, p.row, p.index, p.label, p.number));
-  const same = <T,>(vals: T[]) => (vals.every((v) => JSON.stringify(v) === JSON.stringify(vals[0])) ? vals[0] : null);
+  const same = (vals: number[]) => (vals.every((v) => v === vals[0]) ? vals[0] : null);
   const setAll = (fn: (s: Slip) => void) => commit((dr) => { for (const p of places) fn(ensureSlip(dr, d.key, p.row.id, p.index)); });
-  const setLimit = (k: LimitKey, v: number | undefined) => setAll((sl) => {
-    const o = { ...(sl.overrides ?? {}) };
-    if (v == null || v === dockLim[k]) delete o[k]; else o[k] = v;
-    sl.overrides = Object.keys(o).length ? o : undefined;
-  });
   const walk = walkLabel(sh.layout.walkways, places[0].row.walkwayId);
   const oneRec = one ? recs[0] : undefined;
-  const renamed = oneRec && !oneRec.id.startsWith("new:") && oneRec.id !== one!.label;
-  const powers = same(specs.map((x) => x.power));
-  const water = same(specs.map((x) => x.water));
+  const isNew = !oneRec || oneRec.id.startsWith("new:");
+  const renamed = oneRec && !isNew && oneRec.id !== one!.label;
   return (
     <>
       <Crumbs sh={sh} walk={one ? { id: one.row.walkwayId, name: walk } : undefined} slip={one ? one.label : `${places.length} slips`} go={go} />
@@ -1439,7 +1622,7 @@ function SlipPanel({ sh, keys, draft, commit, ensureSlip, go, onRemove }: {
         <span className="le-badge-slip">{one ? one.label : places.length}</span>
         <div className="grow">
           <h2>{one ? `Slip ${one.label}` : `${places.length} slips`}</h2>
-          <div className="sub">{one ? `${walk} · ${one.side} side${!oneRec || oneRec.id.startsWith("new:") ? " · new" : ""}` : places.map((p) => p.label).slice(0, 8).join(", ") + (places.length > 8 ? "…" : "")}</div>
+          <div className="sub">{one ? `${walk} · ${one.side} side${isNew ? " · new" : ""}` : places.map((p) => p.label).slice(0, 8).join(", ") + (places.length > 8 ? "…" : "")}</div>
         </div>
       </div>
       {renamed && <div className="le-note">Today this is slip {oneRec!.id}. Its boat, bookings and history move to {one!.label} when you publish.</div>}
@@ -1447,38 +1630,25 @@ function SlipPanel({ sh, keys, draft, commit, ensureSlip, go, onRemove }: {
         <Section>
           <Text id="le-s-name" label="Name" value={oneRec?.name ?? ""} placeholder={slipLabel(sh.layout.numbering, one.number)} maxLength={16}
             onChange={(v) => setAll((sl) => { sl.name = v || undefined; })} />
-          <div className="le-fine">Leave empty to use the dock's numbering. A custom name (like "Fuel" or "T-1") stays put when the numbers around it change.</div>
+          <div className="le-fine">Leave empty to use the dock's numbering. A name of its own (like "Fuel" or "T-1") stays put when the numbers around it change.</div>
         </Section>
       )}
-      <Section title="Boat limits">
-        {LIMIT_FIELDS.map((fld) => {
-          const vals = places.map((p) => p.limits[fld.k]);
-          const v = same(vals);
-          const custom = recs.some((r) => r?.overrides?.[fld.k] != null);
+      <Section title="Size">
+        {SIZE_FIELDS.map((fld) => {
+          const v = same(places.map((p) => p.size[fld.k]));
+          const own = places.some((p) => p.size[fld.k] !== def[fld.k]);
           return (
             <Num key={fld.k} id={`le-s-${fld.k}`} label={fld.label} value={v} placeholder="Mixed" min={fld.min} max={fld.max} step={fld.step}
-              onChange={(n) => setLimit(fld.k, n)}
-              after={custom ? <button className="le-tag link" title={`Use the dock's ${dockLim[fld.k]} ft`} onClick={() => setLimit(fld.k, undefined)}>Custom · reset</button> : <span className="le-tag soft">Dock</span>} />
+              onChange={(n) => setAll((sl) => { sl[fld.field] = n; })}
+              after={own
+                ? <button className="le-tag link" title={`Use the dock default, ${def[fld.k]} ft`} onClick={() => setAll((sl) => { sl[fld.field] = def[fld.k]; })}>Own · use default</button>
+                : <span className="le-tag soft">Default</span>} />
           );
         })}
-        <div className="le-fine">Dock {d.id} takes boats up to {dockLim.length} ft long, {dockLim.beam} ft beam and {dockLim.draft} ft draft. Change a value here to make {one ? "this slip" : "these slips"} different.</div>
-      </Section>
-      <Section title="Shore power">
-        <div className="le-chips">
-          {(["30A", "50A", "100A"] as Power[]).map((pw) => {
-            const on = powers ? powers.includes(pw) : specs.every((x) => x.power.includes(pw));
-            return <button key={pw} className={on ? "on" : ""} onClick={() => setAll((sl) => { sl.power = on ? sl.power.filter((x) => x !== pw) : ([...new Set([...sl.power, pw])].sort() as Power[]); })}>{pw}</button>;
-          })}
-        </div>
-      </Section>
-      <Section title="Water">
-        <div className="le-chips">
-          <button className={water === true ? "on" : ""} onClick={() => setAll((sl) => { sl.water = true; })}>Water</button>
-          <button className={water === false ? "on" : ""} onClick={() => setAll((sl) => { sl.water = false; })}>No water</button>
-        </div>
+        <div className="le-fine">Dock {d.id}'s defaults: {def.length} ft long, {def.beam} ft beam, {def.depth} ft of water. Slips are drawn as long as their max boat length. Boats are checked against the depth with {DEPTH_CLEARANCE} ft to spare under the keel.</div>
       </Section>
       {!sh.layout.locked && <button className="btn sm danger" onClick={() => onRemove(d.key, keys)}><Trash2 />Remove {one ? "this slip" : `these ${places.length} slips`}</button>}
-      <div className="le-fine">Shift-click slips on the map to change several at once. Use, status and notes stay in Docks &amp; Slips and on the map.</div>
+      <div className="le-fine">Shift-click slips to change several at once. Power, water, use and status are set in Settings › Docks &amp; Slips.</div>
     </>
   );
 }
@@ -1494,13 +1664,23 @@ function PreviewPanel({ shapes, live, onEdit }: { shapes: DockShape[]; live: Sli
   );
 }
 
-function Review({ plan, onBack, onPublish }: { plan: PublishPlan; onBack: () => void; onPublish: () => void }) {
+function Review({ plan, stale, onBack, onPublish, onDiscard }: { plan: PublishPlan; stale: boolean; onBack: () => void; onPublish: () => void; onDiscard: () => void }) {
   const renames = [...plan.slipRenames.entries()];
-  const blocked = plan.blockers.length > 0 || plan.duplicates.length > 0;
+  const blocked = stale || plan.blockers.length > 0 || plan.duplicates.length > 0;
   const nothing = !plan.added.length && !plan.removed.length && !renames.length;
   return (
     <>
       <div className="le-head"><div><h2>Publish layout</h2><div className="sub">Check what changes before it goes live</div></div></div>
+      {stale && (
+        <div className="le-alert">
+          <AlertTriangle />
+          <div>
+            <b>The layout changed while you were editing</b>
+            <span>Someone published layout changes or changed slip sizes after you started. To keep their work, start again from the current layout.</span>
+            <div className="row" style={{ marginTop: 6 }}><button className="btn sm danger-solid" onClick={onDiscard}>Start from the current layout</button></div>
+          </div>
+        </div>
+      )}
       {plan.blockers.length > 0 && (
         <div className="le-alert">
           <AlertTriangle />
@@ -1534,7 +1714,7 @@ function Review({ plan, onBack, onPublish }: { plan: PublishPlan; onBack: () => 
         <button className="btn primary" disabled={blocked} onClick={onPublish}>Publish layout</button>
         <button className="btn" onClick={onBack}>Keep editing</button>
       </div>
-      <div className="le-fine">After publishing, the Marina Map, Dock Walks, Availability and slip recommendations all use the new layout and boat limits.</div>
+      <div className="le-fine">After publishing, the Marina Map, Dock Walks, Availability and slip recommendations all use the new layout and slip sizes.</div>
     </>
   );
 }
@@ -1550,8 +1730,8 @@ function MiniDock({ sh }: { sh: DockShape }) {
 
 function TemplateSheet({ letter, onPick, onClose }: { letter: string; onPick: (k: TemplateKey) => void; onClose: () => void }) {
   const cards = useMemo(() => TEMPLATES.map((t) => {
-    const { layout, limits } = templateLayout(t.key, letter, 0, 0);
-    const sh = shapeDock({ id: letter, name: "", description: "", layout, limits }, layout, []);
+    const { layout, defaults } = templateLayout(t.key, letter, 0, 0);
+    const sh = shapeDock({ id: letter, name: "", description: "", layout, defaults }, layout, []);
     const b = sh.bbox;
     const m = 12;
     let vb = { x: b.x - m, y: b.y - m, w: b.w + m * 2, h: b.h + m * 2 };
@@ -1591,7 +1771,7 @@ export function LayoutPreviewCard() {
   const m = 16;
   const vb = { x: b.x - m, y: b.y - m, w: b.w + m * 2, h: b.h + m * 2 };
   return (
-    <Link to="/settings/docks/layout" className="card le-card" aria-label="Edit the marina layout">
+    <Link to="/settings/layout/edit" className="card le-card" aria-label="Edit the marina layout">
       <svg viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet" aria-hidden>
         <rect x={vb.x - 4000} y={vb.y - 4000} width={vb.w + 8000} height={vb.h + 8000} fill="var(--le-water)" />
         {shapes.map((sh) => (
@@ -1603,9 +1783,72 @@ export function LayoutPreviewCard() {
         ))}
       </svg>
       <div className="le-card-foot">
-        <div><b>Marina layout</b><span>{shapes.length} docks · {shapes.reduce((t, x) => t + x.slips.length, 0)} slips. Draw walkways, set boat limits and number slips.</span></div>
+        <div><b>Marina layout</b><span>{shapes.length} docks · {shapes.reduce((t, x) => t + x.slips.length, 0)} slips. Draw walkways, place and number slips, and set their sizes.</span></div>
         <span className="btn primary"><PenLine />Edit layout</span>
       </div>
     </Link>
+  );
+}
+
+/** Settings › Marina Layout: the shape of the marina, one place to open the editor from */
+export function SettingsLayout() {
+  const { state } = useStore();
+  const nav = useNavigate();
+  const ready = useMemo(() => ensureLayouts(state.docks, state.slips), [state.docks, state.slips]);
+  if (!state.docks.length) {
+    return (
+      <>
+        <PageHead title="Marina Layout" sub="The shape of your marina: docks, walkways, where each slip sits, slip numbers and sizes. The Marina Map is drawn from it." />
+        <div className="card"><Empty icon={<Anchor />} text="Draw your docks to see them on the Marina Map." action={<button className="btn primary" onClick={() => nav("/settings/layout/edit?add=1")}><Plus />Draw your docks</button>} /></div>
+      </>
+    );
+  }
+  return (
+    <>
+      <PageHead title="Marina Layout" sub="The shape of your marina: docks, walkways, where each slip sits, slip numbers and sizes. The Marina Map is drawn from it." />
+      <LayoutPreviewCard />
+      <h3 className="settings-sub">Docks</h3>
+      <div className="table-wrap">
+        <div className="table-scroll">
+          <table style={{ minWidth: 560 }}>
+            <thead><tr><th>Dock</th><th>Slips</th><th className="hide-sm">Numbers</th><th>Default slip size</th><th /></tr></thead>
+            <tbody>
+              {ready.docks.map((d) => {
+                const own = state.slips.filter((x) => x.dockId === d.id).sort((a, b) => a.number - b.number);
+                const def = d.defaults;
+                return (
+                  <tr key={d.id} onClick={() => nav(`/settings/layout/edit?dock=${encodeURIComponent(d.id)}`)}>
+                    <td className="cell-main">{d.name}{d.layout?.locked && <Lock size={12} style={{ marginLeft: 6, verticalAlign: -1, color: "var(--ink-faint)" }} />}</td>
+                    <td>{own.length}</td>
+                    <td className="hide-sm">{own.length ? `${own[0].id} – ${own[own.length - 1].id}` : "—"}</td>
+                    <td>{def ? `${def.length} × ${def.beam} ft, ${def.depth} ft deep` : <span className="muted">Set in the editor</span>}</td>
+                    <td><ChevronRight size={15} color="var(--ink-faint)" /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p className="small muted" style={{ marginTop: 12 }}>Shore power, water, annual or guest use and slip status are set per slip in <Link to="/settings/docks">Docks &amp; Slips</Link>.</p>
+    </>
+  );
+}
+
+const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
+const SHORTCUTS: [string, string][] = [
+  [`${MOD} Z`, "Undo"], [`${MOD} Shift Z`, "Redo"],
+  [`${MOD} C`, "Copy the dock, walkway or slip size"], [`${MOD} V`, "Paste"], [`${MOD} X`, "Cut"], [`${MOD} D`, "Duplicate"],
+  [`${MOD} A`, "Select every slip on the dock or walkway"],
+  ["W", "Draw a walkway"], ["D", "Add a dock from a shape"], ["V", "Select and move"],
+  ["Arrows", "Nudge 1 ft (Shift: 10 ft)"], ["R", "Turn 15° (Shift: the other way)"],
+  ["Delete", "Remove what's selected"], ["Shift click", "Pick several slips"], ["Alt drag", "Move without snapping"], ["Esc", "Step back"],
+];
+function ShortcutsCard({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="le-keys" role="dialog" aria-label="Keyboard shortcuts">
+      <div className="le-keys-h"><b>Keyboard shortcuts</b><button className="icon-btn plain" onClick={onClose} aria-label="Close"><X /></button></div>
+      <dl>{SHORTCUTS.map(([k, v]) => <div key={k}><dt>{k.split(" ").map((x) => <kbd key={x}>{x}</kbd>)}</dt><dd>{v}</dd></div>)}</dl>
+    </div>
   );
 }

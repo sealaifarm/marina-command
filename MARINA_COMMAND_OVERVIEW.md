@@ -321,11 +321,11 @@ A minimal list of what staff noticed on dock walks: a flagged issue, a different
 
 ### 5.9 Settings
 - **Marina:** name, address, office phone and email (save or undo).
-- **Docks & Slips:**
-  - A tab per dock and a table of slips: length, beam, depth, power, type, live status.
-  - A preview of the marina layout with an **Edit layout** button (section 5.10).
-  - Edit a slip: max length, max beam, depth, power (30A, 50A, 100A, multi-select), use (annual or guest), water, manual status.
-  - Adding, removing and placing slips happens in the layout editor.
+- **Marina Layout** (`/settings/layout`): a preview of the map, an **Edit layout** button, and a table of docks (slips, number range, default slip size). Each row opens the editor on that dock (section 5.10).
+- **Docks & Slips:** the operational side, with no overlap with the layout.
+  - A tab per dock and a table of slips: size (read-only), power, water, use, live status.
+  - Edit a slip: power (30A, 50A, 100A, multi-select), use (annual or guest), water, manual status. Its size is shown with a link that opens the layout editor on that slip.
+  - Adding, removing, placing, naming and sizing slips happens in the layout editor.
 - **Users & Access** (managers only):
   - Staff list: name, email, role, what they can open, active status.
   - Add, edit, deactivate and reactivate (you can't deactivate yourself).
@@ -333,7 +333,7 @@ A minimal list of what staff noticed on dock walks: a flagged issue, a different
 - **Preferences:** check-in time, check-out time, guest rate ($ per ft per night), and the dock-walk interval in days (docks show as "Due" after it).
 
 ### 5.10 Marina Layout editor (`src/pages/LayoutEditor.tsx`, `src/lib/layout.ts`, `src/lib/layoutPublish.ts`)
-Full screen at `/settings/docks/layout` (managers only). Opened from Settings → Docks & Slips, the map's **Edit layout** button, and **Draw your docks** on a new marina. It covers only the physical layout; statuses, notes and bookings stay in their usual places.
+Full screen at `/settings/layout/edit` (managers only; the old `/settings/docks/layout` link redirects). Opened from Settings → Marina Layout, the map's **Edit layout** button, and **Draw your docks** on a new marina. It covers only the physical layout; statuses, notes and bookings stay in their usual places.
 - **Walkways are free pieces.** Each is a straight segment with two ends and a width. Docks are groups of walkways, so any layout (straight, L, T, U, finger docks, irregular) can be built.
   - **Draw a walkway** (pen tool or W): drag on the water. Starting or ending on another walkway joins it and puts the new walkway in that dock; drawing on open water starts a new dock.
   - **Start from a shape** (D): Straight, L-shape, T-shape, U-shape, Main walkway (finger docks) or Just a walkway.
@@ -343,12 +343,15 @@ Full screen at `/settings/docks/layout` (managers only). Opened from Settings �
 - **Slips** fill both sides of every walkway and skip any spot where another walkway or an earlier slip is in the way. Single slips can be removed (and brought back from their walkway).
 - **Locks:** a dock or a single walkway can be locked so it can't be moved or reshaped by accident.
 - **Side panel** with breadcrumbs (Marina › Dock › Walkway › Slip):
-  - Dock: letter, name, lock, **boat limits** (max length, beam, draft for every slip), **numbering** (zigzag, down and back, or side by side; first slip on the left or right; prefix, separator, first number, digits), walkway list with order (numbers run in this order), duplicate, delete.
+  - Dock: letter, name, lock, **slip size defaults** (max boat length, max boat beam, water depth). Defaults never override a slip: changing one updates only the slips still on the old default, and says how many kept their own size. A link applies the defaults to every slip.
+  - **numbering** (zigzag, down and back, or side by side; first slip on the left or right; prefix, separator, first number, digits), walkway list with order (numbers run in this order), duplicate, delete.
   - Walkway: name, length, width, direction, lock, "number from the other end", slips on each side (count, slip width, space before the first slip, fill, select all), continue from an end, remove.
-  - Slip (or several, with Shift-click): custom name (stays put when numbers around it change), boat limits that override the dock's (with reset), shore power, water, remove.
-- **Draft and publish:** changes are a draft kept in this browser until **Publish**. Undo/redo (Ctrl+Z), Preview shows today's statuses on the new shape. Publish lists new, removed and renamed slips, and is blocked while a removed slip still has a boat or an active booking, or two slips would share a name. Publishing writes each slip's limits in effect to its max length, beam and max draft.
-- **Renumbering is safe:** slip ids are the numbers people see. When a slip's number changes, its boat, reservations, tasks, reports, dock-walk entries, float plans and activity move with it in the same change. Open tasks and reports on a removed slip lose their slip.
-- Keyboard: arrows nudge a dock, R turns it, D adds a dock, Delete removes a walkway, Esc steps back.
+  - Slip (or several, with Shift-click): custom name (stays put when numbers around it change), its own max boat length, max boat beam and water depth (each marked Default or Own, with a reset to the default), remove. Power and water live in Docks & Slips.
+- **Draft and publish:** changes are a draft kept in this browser until **Publish**. Undo/redo (Ctrl+Z), Preview shows today's statuses on the new shape. Publish lists new, removed and renamed slips, and is blocked while a removed slip still has a boat or an active booking, or two slips would share a name. Publish only writes what the layout owns (dock shapes, and each slip's place, name, length, beam and depth) on top of the live slip records, so power, water, use and status changed meanwhile in Docks & Slips are kept. If someone else publishes while you have a draft, Publish is blocked and offers to start from the current layout. Blockers are checked again at the moment you confirm.
+- **Renumbering is safe:** slip ids are the numbers people see. When a slip's number changes, its boat, reservations, tasks, reports, dock-walk entries, float plans and activity move with it in the same change. Open tasks and reports on a removed slip stay on its dock; finished ones keep their history. Dock walks in progress drop the removed slips (unless already checked) and gain new ones. Float plans out on the water lose the removed slip. Customer-page reports take their dock from the slip record, not the slip's label.
+- **Dock letters** can be dragged anywhere and turn with the dock; "Put the dock letter back" resets it.
+- **Shortcuts** (the keyboard button or ? shows them): Ctrl/⌘ C copy, V paste, X cut, D duplicate (dock, walkway, or a slip's size onto other slips), A select all slips, Z undo, Shift+Z or Y redo; arrows nudge, R turns, Delete removes, Esc steps back. Pasted docks land right of the marina; pasted walkways find free water beside the original.
+- **Depth vs draft:** depth is the water at a slip, draft is how deep a boat sits. The recommender needs a boat's draft plus clearance to fit the slip's depth.
 
 ---
 
@@ -399,10 +402,10 @@ All ids are strings. Dates are ISO `YYYY-MM-DD`; timestamps are full ISO strings
 | Entity | Fields |
 |---|---|
 | **MarinaSettings** | name, address, phone, email, checkInTime, checkOutTime, transientRate ($/ft/night), walkReminderDays |
-| **Dock** | id ("A"), name, description, limits? (length, beam, draft), layout? (version 2: walkways[] {id, name?, x1, y1, x2, y2, width, locked?}, rows[] {walkwayId, side, startGap, endGap, slipWidth, fill, count, hidden?}, numbering {scheme, prefix, separator, start, digits, startSide}, locked?, shape) |
+| **Dock** | id ("A"), name, description, defaults? (length, beam, depth used for new slips and slips left on default), layout? (version 2: label? {x, y}, walkways[] {id, name?, x1, y1, x2, y2, width, locked?}, rows[] {walkwayId, side, startGap, endGap, slipWidth, fill, count, hidden?}, numbering {scheme, prefix, separator, start, digits, startSide}, locked?, shape) |
 | **Walkway** | id, parentId?, at (ft along parent, or "end"), turn (°), centered? (T-heads), length, width (ft) |
 | **SlipRow** | id, walkwayId, side, startGap, endGap, slipWidth, slipLength, fill, count |
-| **Slip** | id ("A-01"), dockId, number, side (left/right), length, width (max beam), depth, power[] (30A/50A/100A), water, type (annual/transient), maintenance? (reason when unavailable), notes, rowId? + index? (its place in the layout), name? (custom label), overrides? (limits that differ from the dock's), maxDraft? |
+| **Slip** | id ("A-01"), dockId, number, side (left/right), length, width (max beam), depth, power[] (30A/50A/100A), water, type (annual/transient), maintenance? (reason when unavailable), notes, rowId? + index? (its place in the layout), name? (custom label) |
 | **Customer** | id, firstName, lastName, phone, email, city, kind (tenant/transient), since, notes |
 | **Boat** | id, name, make, type (Sail/Power/Catamaran/Trawler), year, length, beam, draft, power, registration, ownerId → Customer, slipId → Slip (home slip, null if none), notes |
 | **Reservation** | id, code ("GT-1040"), customerId, boatId, slipId (nullable), arrival, departure, eta ("14:00"), status (Pending/Confirmed/Checked in/Checked out/Cancelled), rate, notes, createdAt |

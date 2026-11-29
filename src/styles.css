@@ -861,6 +861,7 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
 .le-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--gray-soft); color: var(--ink-muted); white-space: nowrap; }
 .le-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: #E3A72F; }
 .le-chip.live .dot { background: var(--le-accent); }
+.le-chip.warn .dot { background: var(--status-lost); }
 .le-mode button { padding: 6px 14px; font-size: 12.5px; }
 .le-body { display: grid; grid-template-columns: 1fr 350px; min-height: 0; }
 .le-canvas { position: relative; overflow: hidden; background: var(--le-water); min-width: 0; }
@@ -869,6 +870,14 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
 .le-lbl { font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .le-dock .le-walk, .le-dock .le-badge { cursor: move; }
 .le-dock.locked .le-walk, .le-dock.locked .le-badge { cursor: default; }
+.le-dock .le-badge { cursor: grab; }
+.le-keys { position: absolute; left: 70px; top: 14px; z-index: 5; width: 300px; max-height: calc(100% - 28px); overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-drawer); padding: 12px 14px 14px; }
+.le-keys-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 13px; }
+.le-keys dl { margin: 0; display: flex; flex-direction: column; gap: 7px; }
+.le-keys dl > div { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+.le-keys dt { width: 110px; flex-shrink: 0; display: flex; gap: 3px; flex-wrap: wrap; }
+.le-keys dd { margin: 0; color: var(--ink-muted); }
+.le-keys kbd { font: inherit; font-size: 11px; font-weight: 600; padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px; background: var(--gray-soft); color: var(--ink); }
 .le-canvas.drawing > svg, .le-canvas.drawing .le-dock .le-walk, .le-canvas.drawing .le-dock .le-slip { cursor: crosshair; }
 .le-walk-name { font-weight: 600; letter-spacing: .02em; opacity: .95; }
 .le-readout { position: absolute; z-index: 4; pointer-events: none; background: var(--ink); color: #fff; font-size: 11.5px; font-weight: 600; padding: 4px 8px; border-radius: 7px; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: 0 4px 14px rgba(0,0,0,.18); }

@@ -78,6 +78,7 @@ export function Layout() {
       key: "settings", label: "Settings", icon: <Settings />, to: "/settings",
       subs: [
         { to: "/settings", label: "Marina" },
+        { to: "/settings/layout", label: "Marina Layout" },
         { to: "/settings/docks", label: "Docks & Slips" },
         { to: "/settings/members", label: "Members & Boats" },
         { to: "/settings/users", label: "Users & Access" },
