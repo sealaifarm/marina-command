@@ -10,10 +10,17 @@ export interface BoatSpec {
 
 export interface SlipMatch {
   slip: Slip;
+  /** free and a good fit */
   fits: boolean;
+  /** can be booked for these dates (may still have warnings) */
   free: boolean;
   score: number;
   highlights: string[];
+  /** why the slip can't be booked for these dates */
+  blocked: string[];
+  /** why the slip may not be ideal for this boat (staff can still choose it) */
+  warnings: string[];
+  /** blocked + warnings, for display */
   problems: string[];
 }
 
@@ -21,23 +28,24 @@ export const BEAM_CLEARANCE = 1; // ft each slip needs beyond the boat's beam
 export const DEPTH_CLEARANCE = 1.5; // ft under the keel at low water
 
 export function evaluateSlip(state: State, slip: Slip, boat: BoatSpec, arrival: string, departure: string, excludeResId?: string): SlipMatch {
-  const problems: string[] = [];
+  const blocked: string[] = [];
+  const warnings: string[] = [];
   const highlights: string[] = [];
   let score = 100;
 
   const free = slipFreeFor(state, slip, arrival, departure, excludeResId);
-  if (slip.maintenance) problems.push("Unavailable");
-  else if (slip.statusOverride === "occupied") problems.push("Marked occupied");
-  else if (residentBoat(state, slip.id) && slip.statusOverride !== "vacant") problems.push("Assigned to a tenant");
-  else if (!free) problems.push("Booked for these dates");
+  if (slip.maintenance) blocked.push("Unavailable");
+  else if (slip.statusOverride === "occupied") blocked.push("Marked occupied");
+  else if (residentBoat(state, slip.id) && slip.statusOverride !== "vacant") blocked.push("A member's home slip");
+  else if (!free) blocked.push("Booked for these dates");
 
-  if (boat.length > slip.length) problems.push(`Too short by ${round(boat.length - slip.length)} ft`);
-  if (boat.beam + BEAM_CLEARANCE > slip.width) problems.push(`Too narrow for ${round(boat.beam)} ft beam`);
-  if (boat.draft + DEPTH_CLEARANCE > slip.depth) problems.push(`Too shallow for ${round(boat.draft)} ft draft`);
+  if (boat.length > slip.length) warnings.push(`${round(boat.length - slip.length)} ft too short`);
+  if (boat.beam + BEAM_CLEARANCE > slip.width) warnings.push("Too narrow");
+  if (boat.draft + DEPTH_CLEARANCE > slip.depth) warnings.push("Too shallow");
 
   const exactPower = slip.power.includes(boat.power);
   if (!exactPower) {
-    if (boat.power === "100A") problems.push("No 100A power");
+    if (boat.power === "100A") warnings.push("No 100A power");
     else {
       score -= 12;
       highlights.push(`${slip.power.join("/")} power, adapter needed`);
@@ -56,15 +64,18 @@ export function evaluateSlip(state: State, slip: Slip, boat: BoatSpec, arrival: 
   }
   if (spareLen >= 0 && spareLen <= 6) highlights.unshift("Snug fit");
   else if (spareLen > 6) highlights.unshift(`${round(spareLen)} ft extra length`);
-  highlights.push(`${round(slip.depth - boat.draft)} ft under keel`);
+  if (slip.depth - boat.draft > 0) highlights.push(`${round(slip.depth - boat.draft)} ft under keel`);
 
-  return { slip, fits: problems.length === 0, free, score, highlights, problems };
+  const available = blocked.length === 0;
+  return { slip, fits: available && warnings.length === 0, free: available, score, highlights, blocked, warnings, problems: [...blocked, ...warnings] };
 }
 
+/** Good fits first (best score first), then free slips with warnings, then slips that can't be booked. */
 export function rankSlips(state: State, boat: BoatSpec, arrival: string, departure: string, excludeResId?: string): SlipMatch[] {
+  const rank = (m: SlipMatch) => (m.fits ? 0 : m.free ? 1 : 2);
   return state.slips
     .map((s) => evaluateSlip(state, s, boat, arrival, departure, excludeResId))
-    .sort((a, b) => (a.fits === b.fits ? b.score - a.score : a.fits ? -1 : 1));
+    .sort((a, b) => rank(a) - rank(b) || b.score - a.score || a.warnings.length - b.warnings.length);
 }
 
 function round(n: number) {

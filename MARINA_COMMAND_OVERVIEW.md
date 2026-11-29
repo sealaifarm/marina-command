@@ -268,6 +268,8 @@ A minimal list of what staff noticed on dock walks: a flagged issue, a different
   - Category filter, cards with Call and Email, add, edit and delete.
 
 ### 5.7 Reservations (transient)
+
+_Simplified (Nov 29): one page with **Arriving / Here now / Past** filters, grouped by day ("Today · Sun Nov 29"). Rows show only boat, member, dates and slip, with Assign slip / Check in / Check out. The Arrivals, Departures and Availability pages were removed; their old links redirect. Status pills, nights, totals and arrival times are no longer shown. The New reservation form asks for boat, member and dates, then recommends slips. It lists every other free slip with the reason it may not be ideal ("Too shallow"), and any free slip can be chosen. The same chooser is used when assigning a slip later. Older details below may describe the previous version._
 - **Reservations list:**
   - Filters: Upcoming, Staying now, Needs a slip, Past, Cancelled, All. Plus a text filter.
   - Table: boat and guest, dates and nights (with arrival time), slip chip or **Assign slip**, status, estimated total.

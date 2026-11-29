@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, Sailboat, User, X } from "lucide-react";
+import { AlertTriangle, Sailboat, User } from "lucide-react";
 import { useStore, uid } from "../data/store";
 import type { Boat, Customer, Power, Reservation } from "../data/types";
-import { byId, fullName, money } from "../data/selectors";
-import { addDays, nights, nowISO, today } from "../lib/date";
+import { byId, fullName } from "../data/selectors";
+import { addDays, fmtDay, nowISO, today } from "../lib/date";
 import { evaluateSlip } from "../lib/recommend";
 import { Field, Modal } from "./ui";
-import { RecommendCard, SlipPicker, useSlipMatches } from "./SlipPicker";
+import { SlipChooser, useSlipMatches } from "./SlipPicker";
 
 export interface ResPrefill {
   slipId?: string | null;
@@ -33,11 +33,10 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
   });
   const [arrival, setArrival] = useState(editing?.arrival ?? prefill.arrival ?? today());
   const [departure, setDeparture] = useState(editing?.departure ?? prefill.departure ?? addDays(prefill.arrival ?? today(), 2));
-  const [eta, setEta] = useState(editing?.eta ?? state.settings.checkInTime);
-  const [status, setStatus] = useState<"Confirmed" | "Pending">(editing?.status === "Pending" ? "Pending" : "Confirmed");
+  const eta = editing?.eta ?? state.settings.checkInTime;
+  const status = "Confirmed" as const;
   const [slipId, setSlipId] = useState<string | null>(editing?.slipId ?? prefill.slipId ?? null);
   const [notes, setNotes] = useState(editing?.notes ?? "");
-  const [picker, setPicker] = useState(false);
   const [tried, setTried] = useState(false);
 
   const customer = editing ? byId(state.customers, editing.customerId) : undefined;
@@ -50,12 +49,9 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
   }, [chosenBoat, newBoat]);
 
   const matches = useSlipMatches(spec, arrival, departure, editing?.id);
-  const top = matches?.filter((m) => m.fits).slice(0, 3) ?? [];
   const chosenSlip = byId(state.slips, slipId);
   const chosenEval = chosenSlip && spec ? evaluateSlip(state, chosenSlip, spec, arrival, departure, editing?.id) : null;
-  const n = departure > arrival ? nights(arrival, departure) : 0;
   const rate = editing?.rate ?? state.settings.transientRate;
-  const total = spec ? n * rate * spec.length : 0;
 
   const guestOk = !!editing || !!(guest.firstName.trim() && guest.lastName.trim());
   const boatOk = !!editing || !!(newBoat.name.trim() && spec);
@@ -66,7 +62,7 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
     setTried(true);
     if (!canSave) return;
     if (editing) {
-      update("reservations", editing.id, { arrival, departure, eta, slipId, notes, status: editing.status === "Checked in" ? "Checked in" : status });
+      update("reservations", editing.id, { arrival, departure, slipId, notes });
       log(`Updated reservation ${editing.code}`, { reservationId: editing.id, customerId: editing.customerId, boatId: editing.boatId, slipId });
       toast("Reservation updated");
       onClose();
@@ -109,29 +105,11 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
       onClose={onClose}
       footer={
         <>
-          <div className="left small muted">
-            {spec && n > 0 ? <><b style={{ color: "var(--ink)", fontSize: 15 }}>{money(total)}</b> · {n} night{n > 1 ? "s" : ""} × {spec.length} ft × {money(rate)}</> : null}
-          </div>
-          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn ghost" onClick={onClose}>{editing ? "Cancel" : "Close"}</button>
           <button className="btn primary" onClick={save}>{editing ? "Save changes" : "Create reservation"}</button>
         </>
       }
     >
-      {/* GUEST */}
-      <div className="form-section">
-        <h3>Guest</h3>
-        {editing ? (
-          <div className="row"><User size={16} /><b>{fullName(customer)}</b></div>
-        ) : (
-          <div className="form-grid four">
-            <Field label="First name" error={tried && !guest.firstName.trim()}><input autoFocus value={guest.firstName} onChange={(e) => setGuest({ ...guest, firstName: e.target.value })} /></Field>
-            <Field label="Last name" error={tried && !guest.lastName.trim()}><input value={guest.lastName} onChange={(e) => setGuest({ ...guest, lastName: e.target.value })} /></Field>
-            <Field label="Phone"><input type="tel" value={guest.phone} onChange={(e) => setGuest({ ...guest, phone: e.target.value })} /></Field>
-            <Field label="Email"><input type="email" value={guest.email} onChange={(e) => setGuest({ ...guest, email: e.target.value })} /></Field>
-          </div>
-        )}
-      </div>
-
       {/* BOAT */}
       <div className="form-section">
         <h3>Boat</h3>
@@ -153,48 +131,42 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
         )}
       </div>
 
+      {/* GUEST */}
+      <div className="form-section">
+        <h3>Member</h3>
+        {editing ? (
+          <div className="row"><User size={16} /><b>{fullName(customer)}</b></div>
+        ) : (
+          <div className="form-grid four">
+            <Field label="First name" error={tried && !guest.firstName.trim()}><input autoFocus value={guest.firstName} onChange={(e) => setGuest({ ...guest, firstName: e.target.value })} /></Field>
+            <Field label="Last name" error={tried && !guest.lastName.trim()}><input value={guest.lastName} onChange={(e) => setGuest({ ...guest, lastName: e.target.value })} /></Field>
+            <Field label="Phone"><input type="tel" value={guest.phone} onChange={(e) => setGuest({ ...guest, phone: e.target.value })} /></Field>
+            <Field label="Email"><input type="email" value={guest.email} onChange={(e) => setGuest({ ...guest, email: e.target.value })} /></Field>
+          </div>
+        )}
+      </div>
+
       {/* DATES */}
       <div className="form-section">
         <h3>Dates</h3>
-        <div className="form-grid four" style={{ gridTemplateColumns: "1fr 1fr 0.85fr 1.35fr" }}>
-          <Field label="Arriving"><input type="date" value={arrival} onChange={(e) => { const v = e.target.value; setArrival(v); if (departure <= v) setDeparture(addDays(v, 1)); }} /></Field>
-          <Field label="Departing" error={!datesOk}><input type="date" value={departure} min={addDays(arrival, 1)} onChange={(e) => setDeparture(e.target.value)} /></Field>
-          <Field label="Arrival time"><input type="time" value={eta} onChange={(e) => setEta(e.target.value)} /></Field>
-          {!editing || editing.status !== "Checked in" ? (
-            <Field label="Status">
-              <div className="seg fill">
-                <button className={status === "Confirmed" ? "on" : ""} onClick={() => setStatus("Confirmed")}>Confirmed</button>
-                <button className={status === "Pending" ? "on" : ""} onClick={() => setStatus("Pending")}>Pending</button>
-              </div>
-            </Field>
-          ) : <div />}
+        <div className="form-grid">
+          <Field label="Arriving" hint={fmtDay(arrival)}><input type="date" value={arrival} onChange={(e) => { const v = e.target.value; if (!v) return; setArrival(v); if (departure <= v) setDeparture(addDays(v, 1)); }} /></Field>
+          <Field label="Leaving" error={!datesOk} hint={datesOk ? fmtDay(departure) : "Must be after the arrival day"}><input type="date" value={departure} min={addDays(arrival, 1)} onChange={(e) => e.target.value && setDeparture(e.target.value)} /></Field>
         </div>
       </div>
 
       {/* SLIP */}
       <div className="form-section">
-        <h3>
-          Slip
-          {spec && datesOk && <button className="link" style={{ border: 0, background: "none" }} onClick={() => setPicker(true)}>See all slips</button>}
-        </h3>
+        <h3>Slip</h3>
         {!spec || !datesOk ? (
-          <div className="empty-inline" style={{ paddingTop: 0 }}>Enter the boat size and dates to see which slips fit.</div>
+          <div className="empty-inline" style={{ paddingTop: 0 }}>Enter the boat's length and beam and the dates to see which slips are free.</div>
         ) : (
           <>
-            {chosenEval && !chosenEval.fits && (
-              <div className="alert amber"><AlertTriangle /><div className="grow">Slip {slipId}: {chosenEval.problems.join(", ").toLowerCase()}.</div><button className="btn sm" onClick={() => setSlipId(null)}>Clear</button></div>
+            {chosenEval && !chosenEval.free && (
+              <div className="alert amber"><AlertTriangle /><div className="grow">Slip {slipId} is no longer free for these dates.</div><button className="btn sm" onClick={() => setSlipId(null)}>Clear</button></div>
             )}
-            {top.length === 0 && <div className="alert red"><AlertTriangle />No slip fits this boat for these dates.</div>}
-            <div className="rec-grid">
-              {top.map((m, i) => <RecommendCard key={m.slip.id} m={m} best={i === 0} selected={slipId === m.slip.id} onPick={() => setSlipId(slipId === m.slip.id ? null : m.slip.id)} />)}
-            </div>
-            {slipId && !top.some((m) => m.slip.id === slipId) && chosenEval?.fits && (
-              <div className="picked" style={{ marginTop: 12 }}>
-                <b>Slip {slipId}</b><span className="grow small muted">{chosenSlip?.length} × {chosenSlip?.width} ft · {chosenSlip?.power.join("/")}</span>
-                <button className="icon-btn plain" aria-label="Clear slip" onClick={() => setSlipId(null)}><X /></button>
-              </div>
-            )}
-            {!slipId && top.length > 0 && <div className="small muted" style={{ marginTop: 10 }}>You can also assign a slip later.</div>}
+            <SlipChooser matches={matches ?? []} selected={slipId} onSelect={setSlipId} />
+            {!slipId && <div className="small muted" style={{ marginTop: 10 }}>You can also save without a slip and assign one later.</div>}
           </>
         )}
       </div>
@@ -203,9 +175,6 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
         <Field label="Notes"><textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Requests, arrival details…" style={{ minHeight: 60 }} /></Field>
       </div>
 
-      {picker && spec && (
-        <SlipPicker boat={spec} arrival={arrival} departure={departure} excludeResId={editing?.id} current={slipId} onClose={() => setPicker(false)} onPick={(id) => { setSlipId(id); setPicker(false); }} />
-      )}
     </Modal>
   );
 }

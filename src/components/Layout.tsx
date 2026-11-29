@@ -38,8 +38,6 @@ export function Layout() {
   const overdueFloat = state.floatPlans.filter((f) => f.status === "Out" && new Date(f.returnBy).getTime() < Date.now()).length;
   const toReview = allFindings(state).filter((f) => f.state === "review").length;
   const newReports = state.reports.filter((r) => r.status === "New").length;
-  const arrivalsToday = state.reservations.filter((r) => r.arrival === t && (r.status === "Confirmed" || r.status === "Pending")).length;
-  const departuresToday = state.reservations.filter((r) => r.departure === t && r.status === "Checked in").length;
   const myOpenTasks = state.tasks.filter((x) => x.status !== "Done" && x.due && x.due <= t).length;
 
   const modules: NavModule[] = [
@@ -63,15 +61,7 @@ export function Layout() {
         { to: "/customers/contacts", label: "Contacts" },
       ],
     },
-    {
-      key: "reservations", label: "Reservations", icon: <CalendarCheck />, to: "/reservations",
-      subs: [
-        { to: "/reservations", label: "Reservations" },
-        { to: "/reservations/arrivals", label: "Arrivals", badge: arrivalsToday, soft: true },
-        { to: "/reservations/departures", label: "Departures", badge: departuresToday, soft: true },
-        { to: "/reservations/availability", label: "Availability" },
-      ],
-    },
+    { key: "reservations", label: "Reservations", icon: <CalendarCheck />, to: "/reservations" },
     { key: "reports", label: "Reports", icon: <BarChart3 />, to: "/reports" },
     {
       key: "settings", label: "Settings", icon: <Settings />, to: "/settings",

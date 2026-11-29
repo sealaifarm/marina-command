@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
-import { Check, Sparkles } from "lucide-react";
+import { AlertTriangle, Check, Sparkles } from "lucide-react";
 import { useStore } from "../data/store";
-import { byId, occupant } from "../data/selectors";
-import { fmtDate } from "../lib/date";
+import { byId } from "../data/selectors";
 import { rankSlips, type BoatSpec, type SlipMatch } from "../lib/recommend";
 import { Modal } from "./ui";
+import { fmtDay } from "../lib/date";
 
 export function useSlipMatches(boat: BoatSpec | null, arrival: string, departure: string, excludeResId?: string) {
   const { state } = useStore();
@@ -32,6 +32,58 @@ export function RecommendCard({ m, best, selected, onPick }: { m: SlipMatch; bes
   );
 }
 
+/**
+ * Recommended slips first, then every other free slip with the reason it may not be ideal.
+ * Any free slip can be chosen. Slips that are booked or unavailable for the dates are not offered.
+ */
+export function SlipChooser({ matches, selected, onSelect }: { matches: SlipMatch[]; selected: string | null; onSelect: (id: string | null) => void }) {
+  const [showAll, setShowAll] = useState(false);
+  const free = matches.filter((m) => m.free);
+  const top = free.filter((m) => m.fits).slice(0, 3);
+  const others = free.filter((m) => !top.includes(m));
+  const blockedCount = matches.length - free.length;
+  const visibleOthers = showAll ? others : others.slice(0, 6);
+  const toggle = (id: string) => onSelect(selected === id ? null : id);
+
+  if (!free.length) {
+    return <div className="alert red"><AlertTriangle />Every slip is booked or unavailable for these dates.</div>;
+  }
+  return (
+    <div className="chooser">
+      {top.length > 0 ? (
+        <div className="rec-grid">
+          {top.map((m, i) => <RecommendCard key={m.slip.id} m={m} best={i === 0} selected={selected === m.slip.id} onPick={() => toggle(m.slip.id)} />)}
+        </div>
+      ) : (
+        <div className="alert amber"><AlertTriangle />No free slip is a perfect fit. Choose the best option below.</div>
+      )}
+      {others.length > 0 && (
+        <>
+          <div className="section-label" style={{ marginTop: 18 }}>{top.length ? "Other free slips" : "Free slips"}</div>
+          <div className="slip-list">
+            {visibleOthers.map((m) => (
+              <button type="button" key={m.slip.id} className={`slip-row ${selected === m.slip.id ? "selected" : ""}`} onClick={() => toggle(m.slip.id)}>
+                <b>{m.slip.id}</b>
+                <span className="muted hide-sm">{m.slip.length} × {m.slip.width} ft · {m.slip.depth} ft deep</span>
+                <span className="grow" />
+                {m.warnings.length ? <span className="slip-warn"><AlertTriangle size={13} />{m.warnings.join(", ")}</span> : <span className="small muted">{m.highlights[0]}</span>}
+                {selected === m.slip.id && <Check size={16} />}
+              </button>
+            ))}
+          </div>
+          {others.length > 6 && (
+            <button type="button" className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => setShowAll((s) => !s)}>
+              {showAll ? "Show fewer" : `Show all ${others.length} free slips`}
+            </button>
+          )}
+        </>
+      )}
+      {blockedCount > 0 && <div className="small faint" style={{ marginTop: 10 }}>{blockedCount} other slip{blockedCount > 1 ? "s are" : " is"} booked or unavailable for these dates.</div>}
+    </div>
+  );
+}
+
+/** Pick a slip for an existing reservation. */
 export function SlipPicker({
   boat, arrival, departure, excludeResId, current, onPick, onClose,
 }: {
@@ -43,15 +95,8 @@ export function SlipPicker({
   onPick: (slipId: string) => void;
   onClose: () => void;
 }) {
-  const { state } = useStore();
   const matches = useSlipMatches(boat, arrival, departure, excludeResId) ?? [];
-  const [showAll, setShowAll] = useState(false);
   const [sel, setSel] = useState<string | null>(current ?? null);
-  const fitting = matches.filter((m) => m.fits);
-  const top = fitting.slice(0, 3);
-  const rest = fitting.slice(3);
-  const nonFit = matches.filter((m) => !m.fits);
-
   return (
     <Modal
       title={`Choose a slip${boat.name ? ` for ${boat.name}` : ""}`}
@@ -60,57 +105,15 @@ export function SlipPicker({
       footer={
         <>
           <button className="btn ghost" onClick={onClose}>Cancel</button>
-          <button className="btn primary" disabled={!sel || sel === current} onClick={() => sel && onPick(sel)}>Assign {sel ?? "slip"}</button>
+          <button className="btn primary" disabled={!sel || sel === current} onClick={() => sel && onPick(sel)}>{sel ? `Assign ${sel}` : "Assign slip"}</button>
         </>
       }
     >
       <div className="small muted" style={{ marginBottom: 16 }}>
-        {boat.length} ft long · {boat.beam} ft beam · {boat.draft} ft draft · {boat.power} · {fmtDate(arrival)} – {fmtDate(departure)}
+        {boat.length} ft long · {boat.beam} ft beam · {boat.draft} ft draft · {boat.power} · {fmtDay(arrival)} to {fmtDay(departure)}
       </div>
-      {top.length === 0 ? (
-        <div className="alert amber">No slip fits this boat for these dates. Try different dates or check the slips below.</div>
-      ) : (
-        <>
-          <div className="section-label">Recommended</div>
-          <div className="rec-grid">
-            {top.map((m, i) => <RecommendCard key={m.slip.id} m={m} best={i === 0} selected={sel === m.slip.id} onPick={() => setSel(m.slip.id)} />)}
-          </div>
-        </>
-      )}
-      {rest.length > 0 && (
-        <>
-          <div className="section-label" style={{ marginTop: 22 }}>Other slips that fit · {rest.length}</div>
-          <div className="slip-list">
-            {rest.map((m) => (
-              <button type="button" key={m.slip.id} className={`slip-row ${sel === m.slip.id ? "selected" : ""}`} onClick={() => setSel(m.slip.id)}>
-                <b>{m.slip.id}</b>
-                <span className="muted">{m.slip.length} × {m.slip.width} ft · {m.slip.depth} ft · {m.slip.power.join("/")}</span>
-                <span className="grow" />
-                <span className="small muted hide-sm">{m.highlights[0]}</span>
-                {sel === m.slip.id && <Check size={16} />}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      <button className="btn ghost sm" style={{ margin: "16px 0 10px" }} onClick={() => setShowAll((s) => !s)}>
-        {showAll ? "Hide slips that don't fit" : `Show slips that don't fit · ${nonFit.length}`}
-      </button>
-      {showAll && (
-        <div className="slip-list" style={{ marginBottom: 16 }}>
-          {nonFit.map((m) => {
-            const occ = occupant(state, m.slip.id);
-            return (
-              <div key={m.slip.id} className="slip-row disabled">
-                <b>{m.slip.id}</b>
-                <span className="muted">{m.slip.length} × {m.slip.width} ft</span>
-                <span className="grow" />
-                <span className="small" style={{ color: "var(--status-lost)" }}>{m.problems[0]}{occ && m.problems[0] === "Assigned to a tenant" ? ` · ${occ.boat.name}` : ""}</span>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <SlipChooser matches={matches} selected={sel} onSelect={setSel} />
+      <div style={{ height: 18 }} />
     </Modal>
   );
 }

@@ -6,7 +6,7 @@ import MarinaMap from "./pages/MarinaMap";
 import { DockWalkRun, DockWalksPage } from "./pages/DockWalks";
 import { CustomerReportsPage, TasksPage } from "./pages/MarinaWork";
 import { BoatsPage, ContactsPage, CustomersPage, LeadsPage } from "./pages/People";
-import { ArrivalsPage, AvailabilityPage, DeparturesPage, ReservationsPage } from "./pages/Reservations";
+import { ReservationsPage } from "./pages/Reservations";
 import ReportsPage from "./pages/Reports";
 import FloatPlansPage from "./pages/FloatPlans";
 import Landing from "./pages/public/Landing";
@@ -44,9 +44,9 @@ export default function App() {
             <Route path="customers/leads" element={<LeadsPage />} />
             <Route path="customers/contacts" element={<ContactsPage />} />
             <Route path="reservations" element={<ReservationsPage />} />
-            <Route path="reservations/arrivals" element={<ArrivalsPage />} />
-            <Route path="reservations/departures" element={<DeparturesPage />} />
-            <Route path="reservations/availability" element={<AvailabilityPage />} />
+            <Route path="reservations/arrivals" element={<Navigate to="/reservations" replace />} />
+            <Route path="reservations/departures" element={<Navigate to="/reservations?view=here" replace />} />
+            <Route path="reservations/availability" element={<Navigate to="/reservations" replace />} />
             <Route path="reports" element={<ReportsPage />} />
             <Route path="settings" element={<SettingsMarina />} />
             <Route path="settings/docks" element={<SettingsDocks />} />

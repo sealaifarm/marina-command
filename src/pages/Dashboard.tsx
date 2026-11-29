@@ -5,7 +5,7 @@ import { useStore } from "../data/store";
 import type { Reservation } from "../data/types";
 import { allFindings, byId, fullName, slipStatus, STATUS_META } from "../data/selectors";
 import { addDays, daysBetween, fmtDate, fmtTime, timeAgo, today, relDayLc } from "../lib/date";
-import { ResPill, SlipChip } from "../components/ui";
+import { SlipChip } from "../components/ui";
 import { canOpen } from "../lib/access";
 import { SlipPicker } from "../components/SlipPicker";
 
@@ -41,7 +41,7 @@ export default function Dashboard() {
   type Attn = { key: string; icon: JSX.Element; tone: "red" | "amber" | "blue"; title: string; sub: string; go: () => void };
   const attention: Attn[] = [
     ...(can("/marina/float-plans") ? state.floatPlans.filter((f) => f.status === "Out" && new Date(f.returnBy).getTime() < Date.now()) : []).map((f) => ({ key: `fp${f.id}`, icon: <LifeBuoy />, tone: "red" as const, title: `${f.boatName} is not back yet`, sub: `${f.name} · ${f.phone || "no phone"}`, go: () => open({ type: "floatplan", id: f.id }) })),
-    ...(can("/reservations/arrivals") ? needSlip : []).map((r) => ({ key: `ns${r.id}`, icon: <MapPin />, tone: "amber" as const, title: `${byId(state.boats, r.boatId)?.name} needs a slip`, sub: `Arriving ${relDayLc(r.arrival)}${r.eta ? ` at ${fmtTime(r.eta)}` : ""}`, go: () => setAssigning(r) })),
+    ...(can("/reservations") ? needSlip : []).map((r) => ({ key: `ns${r.id}`, icon: <MapPin />, tone: "amber" as const, title: `${byId(state.boats, r.boatId)?.name} needs a slip`, sub: `Arriving ${relDayLc(r.arrival)}`, go: () => setAssigning(r) })),
     ...(can("/marina/tasks") ? overdueTasks : []).map((x) => ({ key: `ot${x.id}`, icon: <ClipboardList />, tone: "red" as const, title: x.title, sub: `Overdue since ${relDayLc(x.due!)}`, go: () => open({ type: "task", id: x.id }) })),
     ...(can("/marina/customer-reports") ? newReports : []).map((r) => ({ key: `nr${r.id}`, icon: <MessageSquareWarning />, tone: "blue" as const, title: `${r.reporterName}: ${r.category}`, sub: `${r.slipId ? `${r.slipId} · ` : ""}${timeAgo(r.createdAt)}`, go: () => open({ type: "report", id: r.id }) })),
     ...(can("/marina/dock-walks") ? toReview : []).map((f) => ({ key: `wf${f.key}`, icon: <AlertTriangle />, tone: "amber" as const, title: `Dock walk finding at ${f.entry.slipId}`, sub: f.entry.match === "different" ? `Found ${f.entry.otherBoat || "another boat"}` : f.entry.issues.join(", ") || (f.entry.occupancy === "occupied" && !f.entry.expectedBoatId ? "Unexpected boat" : "Note to review"), go: () => nav("/marina/dock-walks?tab=findings") })),
@@ -77,15 +77,15 @@ export default function Dashboard() {
           <div className="hint">{occupied} of {usable} slips</div>
         </button>
         )}
-        {can("/reservations/arrivals") && (
-        <button className="stat" onClick={() => nav("/reservations/arrivals")}>
+        {can("/reservations") && (
+        <button className="stat" onClick={() => nav("/reservations")}>
           <div className="num">{arrivals.length}</div>
           <div className="lbl">Arriving today</div>
-          <div className="hint">{arrived.length ? `${arrived.length} already in` : arrivals[0] ? `First at ${fmtTime(arrivals[0].eta)}` : "No more today"}</div>
+          <div className="hint">{arrived.length ? `${arrived.length} already in` : arrivals.length ? "Still to come" : "No more today"}</div>
         </button>
         )}
-        {can("/reservations/departures") && (
-        <button className="stat" onClick={() => nav("/reservations/departures")}>
+        {can("/reservations") && (
+        <button className="stat" onClick={() => nav("/reservations?view=here")}>
           <div className="num">{departures.length}</div>
           <div className="lbl">Leaving today</div>
           <div className="hint">Check-out by {fmtTime(state.settings.checkOutTime)}</div>
@@ -109,21 +109,19 @@ export default function Dashboard() {
 
       <div className="grid-3">
         <div className="stack">
-          {can("/reservations/arrivals") && (
+          {can("/reservations") && (
           <div className="card">
-            <div className="card-head"><h2>Arriving today</h2><a onClick={() => nav("/reservations/arrivals")}>All arrivals <ChevronRight size={14} /></a></div>
+            <div className="card-head"><h2>Arriving today</h2><a onClick={() => nav("/reservations")}>All arrivals <ChevronRight size={14} /></a></div>
             {arrivals.length === 0 && arrived.length === 0 && <div className="empty-inline" style={{ padding: "8px 24px 22px" }}>No arrivals today.</div>}
             <div className="list">
               {arrivals.map((r) => {
                 const b = byId(state.boats, r.boatId);
                 return (
                   <div className="list-row" key={r.id} onClick={() => open({ type: "reservation", id: r.id })}>
-                    <div className="time">{fmtTime(r.eta)}</div>
                     <div className="grow">
                       <div className="strong">{b?.name} <span className="muted small" style={{ fontWeight: 500 }}>{b?.length} ft</span></div>
                       <div className="small muted">{fullName(byId(state.customers, r.customerId))}</div>
                     </div>
-                    <span className="hide-sm"><ResPill s={r.status} /></span>
                     <div onClick={(e) => e.stopPropagation()} className="row">
                       {r.slipId ? <SlipChip slipId={r.slipId} /> : <button className="btn sm mint" onClick={() => setAssigning(r)}>Assign slip</button>}
                       {r.slipId && <button className="btn sm primary" onClick={() => checkIn(r.id)}><LogIn />Check in</button>}
@@ -133,7 +131,6 @@ export default function Dashboard() {
               })}
               {arrived.map((r) => (
                 <div className="list-row" key={r.id} onClick={() => open({ type: "reservation", id: r.id })} style={{ opacity: 0.65 }}>
-                  <div className="time">✓</div>
                   <div className="grow"><div className="strong">{byId(state.boats, r.boatId)?.name}</div><div className="small muted">Checked in</div></div>
                   <SlipChip slipId={r.slipId} />
                 </div>
@@ -142,16 +139,16 @@ export default function Dashboard() {
           </div>
           )}
 
-          {can("/reservations/departures") && (
+          {can("/reservations") && (
           <div className="card">
-            <div className="card-head"><h2>Leaving today</h2><a onClick={() => nav("/reservations/departures")}>All departures <ChevronRight size={14} /></a></div>
+            <div className="card-head"><h2>Leaving today</h2><a onClick={() => nav("/reservations?view=here")}>All departures <ChevronRight size={14} /></a></div>
             {departures.length === 0 && <div className="empty-inline" style={{ padding: "8px 24px 22px" }}>Nobody is due to leave today.</div>}
             <div className="list">
               {departures.map((r) => {
                 const b = byId(state.boats, r.boatId);
                 return (
                   <div className="list-row" key={r.id} onClick={() => open({ type: "reservation", id: r.id })}>
-                    <div className="time">{r.departure < t ? <span style={{ color: "var(--status-lost)" }}>Late</span> : fmtTime(state.settings.checkOutTime)}</div>
+                    {r.departure < t && <div className="time" style={{ color: "var(--status-lost)" }}>Late</div>}
                     <div className="grow"><div className="strong">{b?.name}</div><div className="small muted">{fullName(byId(state.customers, r.customerId))}</div></div>
                     <div onClick={(e) => e.stopPropagation()} className="row">
                       <SlipChip slipId={r.slipId} />

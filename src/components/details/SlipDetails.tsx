@@ -4,7 +4,7 @@ import { useStore } from "../../data/store";
 import {
   byId, fullName, money, nextArrival, occupant, openTasksForSlip, reservationTotal, slipStatus, STATUS_META, walkEntryHasProblem,
 } from "../../data/selectors";
-import { fmtDate, fmtTime, relDay, today, relDayLc } from "../../lib/date";
+import { fmtDate, fmtDay, relDay, today, relDayLc } from "../../lib/date";
 import { DField, LinkCard, Modal, Field } from "../ui";
 import { ContactButtons, History, NotesBox, useGo, type HistoryRow } from "./common";
 import { useUI } from "../Layout";
@@ -136,8 +136,8 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
               <div key={r.id}>
                 <LinkCard
                   icon={<CalendarCheck />}
-                  title={`${b?.name} · ${relDay(r.arrival)}${r.eta ? `, ${fmtTime(r.eta)}` : ""}`}
-                  sub={`${fullName(c)} · until ${fmtDate(r.departure)} · ${r.status}`}
+                  title={`${b?.name} · ${fmtDay(r.arrival)}`}
+                  sub={`${fullName(c)} · leaving ${fmtDay(r.departure)}`}
                   onClick={() => go({ type: "reservation", id: r.id })}
                 />
                 {r.arrival <= t && !occ && (

@@ -4,10 +4,10 @@ import {
 } from "lucide-react";
 import { useStore, uid } from "../../data/store";
 import type { Boat, Customer, LeadStatus, Priority, TaskStatus } from "../../data/types";
-import { byId, fullName, money, occupant, reservationTotal } from "../../data/selectors";
-import { fmtDate, fmtTime, nights, nowISO, relDay, timeAgo, today, timeAgoLc } from "../../lib/date";
+import { byId, fullName, occupant } from "../../data/selectors";
+import { fmtDate, fmtDay, nowISO, relDay, timeAgo, today, timeAgoLc } from "../../lib/date";
 import { evaluateSlip } from "../../lib/recommend";
-import { Confirm, DField, Modal, LeadPill, LinkCard, PriorityPill, ReportPill, ResPill, SlipChip, TaskPill } from "../ui";
+import { Confirm, DField, Modal, LeadPill, LinkCard, PriorityPill, ReportPill, SlipChip, TaskPill } from "../ui";
 import { ContactButtons, History, NotesBox, useGo } from "./common";
 import { EditModal, type FieldDef } from "../EditModal";
 import { SlipPicker } from "../SlipPicker";
@@ -89,7 +89,7 @@ export function CustomerBody({ id }: { id: string }) {
         <h3>Reservations</h3>
         {res.length === 0 && <div className="empty-inline" style={{ paddingTop: 0 }}>No reservations.</div>}
         {res.slice(0, 5).map((r) => (
-          <LinkCard key={r.id} icon={<CalendarCheck />} title={`${fmtDate(r.arrival)} – ${fmtDate(r.departure)}`} sub={`${byId(state.boats, r.boatId)?.name} · ${r.slipId ?? "No slip yet"}`} onClick={() => go({ type: "reservation", id: r.id })} right={<ResPill s={r.status} />} />
+          <LinkCard key={r.id} icon={<CalendarCheck />} title={`${fmtDay(r.arrival)} to ${fmtDay(r.departure)}`} sub={`${byId(state.boats, r.boatId)?.name} · ${r.slipId ?? "No slip yet"}`} onClick={() => go({ type: "reservation", id: r.id })} />
         ))}
       </div>
       <div className="d-section">
@@ -207,7 +207,7 @@ export function BoatBody({ id }: { id: string }) {
         <div className="d-section">
           <h3>Reservations</h3>
           {res.slice(0, 4).map((r) => (
-            <LinkCard key={r.id} icon={<CalendarCheck />} title={`${fmtDate(r.arrival)} – ${fmtDate(r.departure)}`} sub={r.slipId ? `Slip ${r.slipId}` : "No slip yet"} onClick={() => go({ type: "reservation", id: r.id })} right={<ResPill s={r.status} />} />
+            <LinkCard key={r.id} icon={<CalendarCheck />} title={`${fmtDay(r.arrival)} to ${fmtDay(r.departure)}`} sub={r.slipId ? `Slip ${r.slipId}` : "No slip yet"} onClick={() => go({ type: "reservation", id: r.id })} />
           ))}
         </div>
       )}
@@ -241,11 +241,10 @@ export function ReservationHeader({ id }: { id: string }) {
   const b = byId(state.boats, r.boatId);
   return (
     <>
-      <div className="eyebrow">Reservation {r.code}</div>
+      <div className="eyebrow">Reservation</div>
       <h2>{b?.name}</h2>
       <div className="meta-row">
-        <ResPill s={r.status} />
-        <span className="small muted">{nights(r.arrival, r.departure)} night{nights(r.arrival, r.departure) > 1 ? "s" : ""}</span>
+        <span className="small muted">{r.status === "Checked in" ? "Here now" : r.status === "Checked out" ? "Left" : r.status === "Cancelled" ? "Cancelled" : "Arriving"} · {fmtDay(r.arrival)} to {fmtDay(r.departure)}</span>
       </div>
     </>
   );
@@ -272,15 +271,14 @@ export function ReservationBody({ id }: { id: string }) {
       <div className="d-section">
         <h3>Stay</h3>
         <div className="d-grid">
-          <DField label="Arriving" value={`${relDay(r.arrival)}${r.eta ? `, ${fmtTime(r.eta)}` : ""}`} />
-          <DField label="Departing" value={relDay(r.departure)} />
-          <DField label="Slip" value={r.slipId ? <SlipChip slipId={r.slipId} onClick={() => go({ type: "slip", id: r.slipId! })} /> : "Not assigned"} />
-          <DField label="Estimated total" value={b ? `${money(reservationTotal(r, b))}` : "—"} />
+          <DField label="Arriving" value={fmtDay(r.arrival)} />
+          <DField label="Leaving" value={fmtDay(r.departure)} />
+          <DField label="Slip" value={r.slipId ? <SlipChip slipId={r.slipId} onClick={() => go({ type: "slip", id: r.slipId! })} /> : "Not assigned"} span />
         </div>
         {active && r.slipId && <button className="link" style={{ marginTop: 10, border: 0, background: "none" }} onClick={() => setPicking(true)}>Change slip</button>}
       </div>
       <div className="d-section">
-        <h3>Guest & boat</h3>
+        <h3>Member & boat</h3>
         {c && <LinkCard icon={<User />} title={fullName(c)} sub={`${c.phone} · ${c.email}`} onClick={() => go({ type: "customer", id: c.id })} />}
         {b && <LinkCard icon={<Sailboat />} title={b.name} sub={`${b.make} · ${b.length} ft LOA · ${b.beam} ft beam · ${b.draft} ft draft · ${b.power}`} onClick={() => go({ type: "boat", id: b.id })} />}
         {c && <ContactButtons phone={c.phone} email={c.email} />}
@@ -289,7 +287,6 @@ export function ReservationBody({ id }: { id: string }) {
         <h3>Notes</h3>
         <NotesBox value={r.notes} placeholder="Arrival details, requests…" onSave={(v) => update("reservations", r.id, { notes: v })} />
       </div>
-      <div className="small faint">Booked {timeAgoLc(r.createdAt)} · {money(r.rate)} per ft per night</div>
       {picking && b && (
         <SlipPicker
           boat={b}
@@ -315,9 +312,8 @@ export function ReservationActions({ id }: { id: string }) {
   const b = byId(state.boats, r.boatId);
   return (
     <>
-      {r.status === "Pending" && <button className="btn primary" onClick={() => { update("reservations", r.id, { status: "Confirmed" }); log(`Confirmed reservation for ${b?.name}`, { reservationId: r.id, customerId: r.customerId, boatId: r.boatId, slipId: r.slipId }); }}><Check />Confirm</button>}
-      {(r.status === "Confirmed" || r.status === "Pending") && r.arrival <= t && (
-        <button className={`btn ${r.status === "Confirmed" ? "primary" : ""}`} disabled={!r.slipId} title={!r.slipId ? "Assign a slip first" : undefined} onClick={() => checkIn(r.id)}><LogIn />Check in</button>
+      {(r.status === "Confirmed" || r.status === "Pending") && r.arrival <= t && r.slipId && (
+        <button className="btn primary" onClick={() => checkIn(r.id)}><LogIn />Check in</button>
       )}
       {r.status === "Checked in" && <button className="btn primary" onClick={() => checkOut(r.id)}><LogOut />Check out</button>}
       {(r.status === "Pending" || r.status === "Confirmed" || r.status === "Checked in") && (

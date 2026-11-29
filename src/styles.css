@@ -847,3 +847,22 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
 .page-tabs { margin: -8px 0 22px; }
 .page-tabs button { display: inline-flex; align-items: center; gap: 8px; padding: 9px 22px; }
 .findings { margin-top: 0; }
+.slip-warn { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: #946C00; }
+.chooser .slip-list { max-height: none; }
+
+/* ---------- RESERVATIONS (simple) ---------- */
+.res-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) auto 130px; align-items: center; gap: 16px; padding: 14px 24px; border-top: 1px solid var(--border-soft); cursor: pointer; transition: background .12s; }
+.res-row:first-of-type { border-top: 0; }
+.day-head + .res-row { border-top: 1px solid var(--border-soft); }
+.res-row:hover { background: #FAFAF8; }
+.res-boat { font-weight: 700; font-size: 14.5px; }
+.res-when { color: var(--ink-muted); }
+.res-act { display: flex; justify-content: flex-end; }
+.day-head.late h2 { color: #B4302E; }
+@media (max-width: 720px) {
+  .res-row { grid-template-columns: 1fr auto; padding: 14px 16px; gap: 6px 12px; }
+  .res-when { grid-column: 1; grid-row: 2; }
+  .res-slip { grid-column: 2; grid-row: 1; justify-self: end; }
+  .res-act { grid-column: 2; grid-row: 2; }
+  .res-act:empty { display: none; }
+}

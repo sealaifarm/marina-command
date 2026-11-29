@@ -100,3 +100,14 @@ export function timeAgoLc(isoStamp: string): string {
   const s = timeAgo(isoStamp);
   return s === "Just now" || s === "Yesterday" ? s.toLowerCase() : s;
 }
+
+/** "Today · Sun Nov 29", "Tomorrow · Mon Nov 30", "Yesterday · Sat Nov 28", otherwise "Wed Dec 2". */
+export function fmtDay(iso: string): string {
+  const d = parseISO(iso);
+  const base = `${DAYS[d.getDay()]} ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  const diff = daysBetween(today(), iso.slice(0, 10));
+  if (diff === 0) return `Today · ${base}`;
+  if (diff === 1) return `Tomorrow · ${base}`;
+  if (diff === -1) return `Yesterday · ${base}`;
+  return base;
+}

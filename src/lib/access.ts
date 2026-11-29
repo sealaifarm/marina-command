@@ -32,9 +32,6 @@ export const ACCESS_MODULES: AccessModule[] = [
     key: "reservations", label: "Reservations",
     pages: [
       { key: "/reservations", label: "Reservations" },
-      { key: "/reservations/arrivals", label: "Arrivals" },
-      { key: "/reservations/departures", label: "Departures" },
-      { key: "/reservations/availability", label: "Availability" },
     ],
   },
   { key: "reports", label: "Reports", pages: [{ key: "/reports", label: "Reports" }] },
@@ -48,7 +45,7 @@ export const ROLE_DEFAULTS: Record<Staff["role"], string[]> = {
   Dockhand: [
     "/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/customer-reports",
     "/customers", "/customers/boats", "/customers/contacts",
-    "/reservations", "/reservations/arrivals", "/reservations/departures", "/reservations/availability",
+    "/reservations",
   ],
   Maintenance: ["/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/customer-reports", "/customers/contacts"],
 };
