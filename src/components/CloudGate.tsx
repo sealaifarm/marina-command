@@ -33,9 +33,13 @@ export function CloudGate({ session, children }: { session: Session; children: R
       let list = await myMarinas(session.userId!);
       // First sign-in after creating an account: create the marina named at sign-up
       if (!list.length && session.marina && !localStorage.getItem(`marina-command:created:${session.userId}`)) {
-        localStorage.setItem(`marina-command:created:${session.userId}`, "1");
-        await createMarina(session.marina);
-        list = await myMarinas(session.userId!);
+        try {
+          await createMarina(session.marina);
+          localStorage.setItem(`marina-command:created:${session.userId}`, "1");
+          list = await myMarinas(session.userId!);
+        } catch {
+          // fall through to the "Set up your marina" screen, with the name filled in
+        }
       }
       setMarinas(list);
       const active = list.filter((m) => m.active);
@@ -60,7 +64,7 @@ export function CloudGate({ session, children }: { session: Session; children: R
   if (!currentId) {
     const off = marinas.find((m) => !m.active);
     if (off) return <GateMessage title="Your access is turned off" text={`A manager at ${off.marinaName} has turned off your access. Ask them to turn it back on.`} />;
-    return <NoMarina onCreated={(id) => { localStorage.setItem(MARINA_KEY, id); void refresh(); }} />;
+    return <NoMarina initialName={session.marina ?? ""} onCreated={(id) => { localStorage.setItem(MARINA_KEY, id); localStorage.setItem(`marina-command:created:${session.userId}`, "1"); void refresh(); }} />;
   }
   if (!state || state.currentUserId !== session.userId) return <Splash />;
 
@@ -85,8 +89,8 @@ function GateMessage({ title, text, children }: { title: string; text: string; c
   );
 }
 
-function NoMarina({ onCreated }: { onCreated: (id: string) => void }) {
-  const [name, setName] = useState("");
+function NoMarina({ initialName, onCreated }: { initialName: string; onCreated: (id: string) => void }) {
+  const [name, setName] = useState(initialName);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent) {
