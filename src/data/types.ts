@@ -69,6 +69,8 @@ export interface SlipRow {
   endGap: number;
   /** space each slip takes along the walkway, ft */
   slipWidth: number;
+  /** slots with a width of their own, by index */
+  widths?: Record<string, number>;
   /** length drawn when neither the slip nor the dock sets a max boat length, ft */
   slipLength: number;
   /** true: as many slips as fit the walkway. false: exactly `count`. */

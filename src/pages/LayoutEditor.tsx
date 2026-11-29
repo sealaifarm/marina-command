@@ -11,7 +11,7 @@ import { byId } from "../data/selectors";
 import { canOpen } from "../lib/access";
 import { DEPTH_CLEARANCE } from "../lib/recommend";
 import {
-  add, allWalkways, closestOnSegment, DEFAULT_SIZE, defaultNumbering, dockDefaults, defaultSlip, ensureLayouts, lid, mid, mul, newRow, rowSlots, shapeDock, shapeDocks,
+  add, allWalkways, closestOnSegment, DEFAULT_SIZE, defaultNumbering, dockDefaults, defaultSlip, ensureLayouts, lid, mid, mul, newRow, rowSlots, rowSpan, slotWidth, shapeDock, shapeDocks,
   slipLabel, sub, TEMPLATES, templateLayout, unionBox, walkGeom,
   type DockShape, type PlacedSlip, type Pt, type Rect, type TemplateKey, type WalkGeom,
 } from "../lib/layout";
@@ -241,8 +241,19 @@ function Editor() {
   }, []);
 
   /** change the draft: `fn` edits a copy */
+  const group = useRef<{ id: string; base: Draft } | null>(null);
   const commit = useCallback((fn: (d: Draft) => void) => {
-    const next = clone(draftRef.current);
+    // typing in a number field: every keystroke redoes the edit from where the field started, as one undo step
+    const g = liveEdit.group;
+    if (g && group.current?.id === g) {
+      const next = clone(group.current.base);
+      fn(next);
+      setDraftRaw(next);
+      return;
+    }
+    const base = draftRef.current;
+    group.current = g ? { id: g, base } : null;
+    const next = clone(base);
     fn(next);
     setDraft(next);
     setConfirmDel(false);
@@ -1017,7 +1028,7 @@ function Editor() {
             ) : sel.slips.length ? (
               <SlipPanel sh={selShape} keys={sel.slips} draft={draft} commit={commit} ensureSlip={ensureSlip} go={setSel} onRemove={hideSlips} />
             ) : selWalk ? (
-              <WalkPanel sh={selShape} walkId={selWalk.id} commit={commit} go={setSel} reshape={reshape} onBranch={addBranch} onRemove={removeWalkway} />
+              <WalkPanel sh={selShape} walkId={selWalk.id} commit={commit} ensureSlip={ensureSlip} go={setSel} reshape={reshape} onBranch={addBranch} onRemove={removeWalkway} />
             ) : (
               <DockPanel
                 sh={selShape}
@@ -1224,6 +1235,11 @@ function PlusMenu({ at, onPick, onClose }: { at: { x: number; y: number }; onPic
 /* ================================================================== */
 
 type Commit = (fn: (d: Draft) => void) => void;
+
+/** set while a number field reports a keystroke, so the edit joins that field's undo step */
+const liveEdit: { group: string | null } = { group: null };
+let liveSeq = 0;
+let defToast = 0;
 type Go = (s: Sel) => void;
 
 function Crumbs({ sh, walk, slip, go }: { sh: DockShape; walk?: { id: string; name: string }; slip?: string; go: Go }) {
@@ -1243,12 +1259,28 @@ function Num({ id, label, value, onChange, unit = "ft", min = 0, max = 2000, ste
 }) {
   const shown = value == null ? "" : String(Math.round(value * 10) / 10);
   const [v, setV] = useState(shown);
-  useEffect(() => setV(shown), [shown]);
+  const editing = useRef<string | null>(null);
+  useEffect(() => { if (!editing.current) setV(shown); }, [shown]);
+  const send = (n: number) => {
+    liveEdit.group = editing.current;
+    try { onChange(n); } finally { liveEdit.group = null; }
+  };
+  // changes show on the map as you type; values out of range wait until you leave the field
+  const type = (s: string) => {
+    setV(s);
+    if (!editing.current) editing.current = `${id}#${++liveSeq}`;
+    const n = Number(s);
+    if (s.trim() === "" || !isFinite(n) || n < min || n > max) return;
+    if (n !== value) send(n);
+  };
   const done = () => {
     const n = Number(v);
-    if (v.trim() === "" || !isFinite(n)) return setV(shown);
-    const c = Math.min(max, Math.max(min, n));
-    if (c !== value) onChange(c); else setV(shown);
+    if (v.trim() !== "" && isFinite(n)) {
+      const c = Math.min(max, Math.max(min, n));
+      if (c !== value) send(c);
+    }
+    editing.current = null;
+    setV(shown);
   };
   return (
     <div className="le-row">
@@ -1256,7 +1288,7 @@ function Num({ id, label, value, onChange, unit = "ft", min = 0, max = 2000, ste
       {after}
       <div className={`le-unit ${disabled ? "off" : ""}`}>
         <input id={id} type="number" inputMode="decimal" value={v} min={min} max={max} step={step} disabled={disabled} placeholder={placeholder}
-          onChange={(e) => setV(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+          onChange={(e) => type(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
         <span>{unit}</span>
       </div>
     </div>
@@ -1376,10 +1408,10 @@ function DockPanel({ sh, docks, commit, go, confirmDel, setConfirmDel, onDuplica
   /** a new default: slips that had the old default follow it, slips with a size of their own keep theirs */
   const setDef = (k: keyof SlipSize, v: number) => {
     const field = k === "beam" ? "width" : k;
-    const old = def[k];
     let moved = 0, kept = 0;
     commit((dr) => {
       const x = dr.docks.find((y) => y.key === d.key)!;
+      const old = dockDefaults(x)[k];
       x.defaults = { ...dockDefaults(x), [k]: v };
       for (const p of sh.slips) {
         const rec = dr.slips.find((y) => y.rowId === p.row.id && y.index === p.index);
@@ -1387,7 +1419,8 @@ function DockPanel({ sh, docks, commit, go, confirmDel, setConfirmDel, onDuplica
         if (rec[field] === old) { rec[field] = v; moved++; } else kept++;
       }
     });
-    if (kept) toast(`${moved} slip${moved === 1 ? "" : "s"} updated. ${kept} with a size of ${kept === 1 ? "its" : "their"} own kept ${kept === 1 ? "it" : "them"}.`);
+    clearTimeout(defToast);
+    if (kept) defToast = window.setTimeout(() => toast(`${moved} slip${moved === 1 ? "" : "s"} updated. ${kept} with a size of ${kept === 1 ? "its" : "their"} own kept ${kept === 1 ? "it" : "them"}.`), 800);
   };
   const applyAll = () => commit((dr) => {
     for (const p of sh.slips) {
@@ -1500,8 +1533,10 @@ function liveUse(state: ReturnType<typeof useStore>["state"], id: string) {
   return state.boats.some((b) => b.slipId === id) || state.reservations.some((r) => r.slipId === id && ["Pending", "Confirmed", "Checked in"].includes(r.status));
 }
 
-function WalkPanel({ sh, walkId, commit, go, reshape, onBranch, onRemove }: {
-  sh: DockShape; walkId: string; commit: Commit; go: Go;
+const sameNum = (vals: number[]) => (vals.length && vals.every((v) => v === vals[0]) ? vals[0] : null);
+
+function WalkPanel({ sh, walkId, commit, ensureSlip, go, reshape, onBranch, onRemove }: {
+  sh: DockShape; walkId: string; commit: Commit; go: Go; ensureSlip: (d: Draft, key: string, rowId: string, index: number) => Slip;
   reshape: (d: Draft, key: string, wid: string, a: Pt, b: Pt) => void;
   onBranch: (k: string, w: string, end: 1 | 2, kind: BranchKind) => void; onRemove: (k: string, w: string) => void;
 }) {
@@ -1546,12 +1581,15 @@ function WalkPanel({ sh, walkId, commit, go, reshape, onBranch, onRemove }: {
               const x = dr.docks.find((z) => z.key === d.key)!.layout!;
               const y = x.rows.find((z) => z.id === r.id)!;
               y.fill = false; y.count = slots + 1;
-              const need = y.startGap + y.count * y.slipWidth + y.endGap;
+              const need = rowSpan(y, y.count);
               if (need > f.length && !fixed) reshape(dr, d.key, w.id, f.p0, add(f.p0, mul(f.dir, need)));
             })}>+</button>
           </div>
         </div>
-        <Num id={`le-sw-${sd}`} label="Width of each slip" value={r.slipWidth} min={6} max={80} disabled={l.locked} onChange={(v) => setR((y) => { y.slipWidth = v; })} />
+        <Num id={`le-sw-${sd}`} label="Width of each slip" value={sameNum(placed.map((p) => slotWidth(r, p.index))) ?? (placed.length ? null : r.slipWidth)} placeholder="Mixed" min={6} max={80} disabled={l.locked}
+          onChange={(v) => setR((y) => { y.slipWidth = v; y.widths = undefined; })} />
+        <Num id={`le-sl-${sd}`} label="Length of each slip" value={placed.length ? sameNum(placed.map((p) => p.size.length)) : dockDefaults(d).length} placeholder="Mixed" min={8} max={300} disabled={l.locked || !placed.length}
+          onChange={(v) => commit((dr) => { for (const p of placed) ensureSlip(dr, d.key, p.row.id, p.index).length = v; })} />
         <Num id={`le-sg-${sd}`} label="Space before first slip" value={r.startGap} min={0} max={1000} disabled={l.locked} onChange={(v) => setR((y) => { y.startGap = v; })} />
         <div className="le-fine">
           {r.fill ? "Fills the walkway: slips are added as it gets longer." : <>Fixed at {r.count}. <button className="le-link" onClick={() => setR((y) => { y.fill = true; })}>Fill the walkway instead</button></>}
@@ -1595,7 +1633,7 @@ function WalkPanel({ sh, walkId, commit, go, reshape, onBranch, onRemove }: {
 
 type SizeKey = keyof SlipSize;
 const SIZE_FIELDS: { k: SizeKey; field: "length" | "width" | "depth"; label: string; min: number; max: number; step: number }[] = [
-  { k: "length", field: "length", label: "Max boat length", min: 8, max: 300, step: 1 },
+  { k: "length", field: "length", label: "Slip length (max boat)", min: 8, max: 300, step: 1 },
   { k: "beam", field: "width", label: "Max boat beam", min: 3, max: 90, step: 1 },
   { k: "depth", field: "depth", label: "Water depth", min: 1, max: 80, step: 0.5 },
 ];
@@ -1634,6 +1672,26 @@ function SlipPanel({ sh, keys, draft, commit, ensureSlip, go, onRemove }: {
         </Section>
       )}
       <Section title="Size">
+        {(() => {
+          const v = sameNum(places.map((p) => slotWidth(p.row, p.index)));
+          const own = places.some((p) => p.row.widths?.[p.index] != null);
+          const setW = (n: number | null) => commit((dr) => {
+            const lay = dr.docks.find((x) => x.key === d.key)!.layout!;
+            for (const p of places) {
+              const r = lay.rows.find((x) => x.id === p.row.id)!;
+              const ws = { ...(r.widths ?? {}) };
+              if (n == null || n === r.slipWidth) delete ws[p.index]; else ws[p.index] = n;
+              r.widths = Object.keys(ws).length ? ws : undefined;
+            }
+          });
+          return (
+            <Num id="le-s-width" label="Slip width" value={v} placeholder="Mixed" min={6} max={80} disabled={sh.layout.locked}
+              onChange={(n) => setW(n)}
+              after={own
+                ? <button className="le-tag link" title="Use the walkway's slip width" onClick={() => setW(null)}>Own · use walkway's</button>
+                : <span className="le-tag soft">Walkway's</span>} />
+          );
+        })()}
         {SIZE_FIELDS.map((fld) => {
           const v = same(places.map((p) => p.size[fld.k]));
           const own = places.some((p) => p.size[fld.k] !== def[fld.k]);
@@ -1645,7 +1703,7 @@ function SlipPanel({ sh, keys, draft, commit, ensureSlip, go, onRemove }: {
                 : <span className="le-tag soft">Default</span>} />
           );
         })}
-        <div className="le-fine">Dock {d.id}'s defaults: {def.length} ft long, {def.beam} ft beam, {def.depth} ft of water. Slips are drawn as long as their max boat length. Boats are checked against the depth with {DEPTH_CLEARANCE} ft to spare under the keel.</div>
+        <div className="le-fine">Dock {d.id}'s defaults: {def.length} ft long, {def.beam} ft beam, {def.depth} ft of water. Slip width is the space along the walkway; the length is also the longest boat it takes. Boats are checked against the depth with {DEPTH_CLEARANCE} ft to spare under the keel.</div>
       </Section>
       {!sh.layout.locked && <button className="btn sm danger" onClick={() => onRemove(d.key, keys)}><Trash2 />Remove {one ? "this slip" : `these ${places.length} slips`}</button>}
       <div className="le-fine">Shift-click slips to change several at once. Power, water, use and status are set in Settings › Docks &amp; Slips.</div>

@@ -76,9 +76,23 @@ export function defaultNumbering(dockId: string): SlipNumbering {
 }
 export const slipLabel = (nb: SlipNumbering, n: number) => `${nb.prefix}${nb.prefix ? nb.separator : ""}${padNum(n, nb.digits)}`;
 
+/** space slot `i` takes along the walkway */
+export const slotWidth = (row: SlipRow, i: number) => row.widths?.[i] ?? row.slipWidth;
+/** where slot `i` starts, measured from the walkway's end 1 */
+export function slotStart(row: SlipRow, i: number) {
+  let a = row.startGap;
+  for (let j = 0; j < i; j++) a += slotWidth(row, j);
+  return a;
+}
+/** walkway length `count` slots need, gaps included */
+export const rowSpan = (row: SlipRow, count: number) => slotStart(row, count) + row.endGap;
+
 export function rowSlots(row: SlipRow, walkLength: number) {
   if (!row.fill) return Math.max(0, row.count);
-  return Math.max(0, Math.floor((walkLength - row.startGap - row.endGap) / row.slipWidth));
+  if (!row.widths || !Object.keys(row.widths).length) return Math.max(0, Math.floor((walkLength - row.startGap - row.endGap) / row.slipWidth + 1e-9));
+  let n = 0, a = row.startGap;
+  while (n < 2000 && a + slotWidth(row, n) + row.endGap <= walkLength + 1e-9) { a += slotWidth(row, n); n++; }
+  return n;
 }
 
 export function walkGeom(w: Walkway): WalkGeom {
@@ -177,12 +191,15 @@ export function shapeDock(dock: Dock, layout: DockLayout, slips: Slip[], others:
     const n = mul(f.left, row.side === "left" ? 1 : -1);
     const angle = Math.atan2(n.y, n.x) / DEG;
     const count = rowSlots(row, f.length);
+    let start = row.startGap;
     for (let i = 0; i < count; i++) {
+      const sw = slotWidth(row, i);
+      const along = start + sw / 2;
+      start += sw;
       const slip = byPlace.get(`${row.id}:${i}`);
       const size = slipSize(dock, slip);
       const L = size.length;
-      const W = Math.max(4, row.slipWidth - SLIP_GAP);
-      const along = row.startGap + i * row.slipWidth + row.slipWidth / 2;
+      const W = Math.max(4, sw - SLIP_GAP);
       const c = add(add(f.p0, mul(f.dir, along)), mul(n, f.width / 2 + SLIP_OFFSET + L / 2));
       if (row.hidden?.includes(i)) continue;
       const box = rotBox(c, angle, L, W);
@@ -361,7 +378,7 @@ export function ensureLayouts(docks: Dock[], slips: Slip[]): { docks: Dock[]; sl
       const f = walkGeom(w);
       if (rowSlots(r, f.length) >= need) continue;
       r.fill = false; r.count = need;
-      const want = r.startGap + need * r.slipWidth + r.endGap;
+      const want = rowSpan(r, need);
       if (want > f.length) { w.x2 = w.x1 + f.dir.x * want; w.y2 = w.y1 + f.dir.y * want; }
     }
     outDocks.push({ ...d, layout });
