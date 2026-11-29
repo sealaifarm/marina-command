@@ -844,3 +844,6 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
 .findings-head { margin-bottom: 14px; }
 .findings-head h2 { font-size: 18px; font-weight: 700; }
 .findings-head p { margin: 2px 0 0; }
+.page-tabs { margin: -8px 0 22px; }
+.page-tabs button { display: inline-flex; align-items: center; gap: 8px; padding: 9px 22px; }
+.findings { margin-top: 0; }

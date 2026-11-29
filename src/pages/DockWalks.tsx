@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle, ArrowLeft, Check, ChevronRight, CircleSlash, Clock, Flag, Footprints, Sailboat, Trash2,
 } from "lucide-react";
 import { useStore, ISSUE_KINDS } from "../data/store";
 import type { DockWalk, WalkEntry } from "../data/types";
-import { byId, fullName, walkEntryHasProblem } from "../data/selectors";
+import { allFindings, byId, fullName, walkEntryHasProblem } from "../data/selectors";
 import { daysBetween, fmtDateTime, today, relDayLc, timeAgoLc } from "../lib/date";
 import { Confirm, Empty, Modal, PageHead } from "../components/ui";
 import { Findings } from "./Findings";
@@ -19,10 +19,23 @@ export function DockWalksPage() {
   const done = state.walks.filter((w) => w.completedAt).sort((a, b) => b.completedAt!.localeCompare(a.completedAt!));
 
   const begin = (dockId: string) => nav(`/marina/dock-walks/${startWalk(dockId)}`);
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "findings" ? "findings" : "walks";
+  const toReview = allFindings(state).filter((f) => f.state === "review").length;
+  const setTab = (t: "walks" | "findings") => setParams(t === "findings" ? { tab: "findings" } : {}, { replace: true });
 
   return (
     <>
-      <PageHead title="Dock Walks" sub="Pick a dock and check each slip as you walk it." />
+      <PageHead title="Dock Walks" sub={tab === "walks" ? "Pick a dock and check each slip as you walk it." : "What staff noticed on their walks. Turn anything that needs work into a task."} />
+      <div className="seg page-tabs">
+        <button className={tab === "walks" ? "on" : ""} onClick={() => setTab("walks")}>Walks</button>
+        <button className={tab === "findings" ? "on" : ""} onClick={() => setTab("findings")}>
+          Findings{toReview > 0 && <span className="obs-count">{toReview}</span>}
+        </button>
+      </div>
+
+      {tab === "findings" ? <Findings /> : (
+      <>
 
       {inProgress.map((w) => {
         const n = w.entries.filter((e) => e.occupancy).length;
@@ -65,8 +78,8 @@ export function DockWalksPage() {
         })}
       </div>
 
-
-      <Findings />
+      </>
+      )}
     </>
   );
 }

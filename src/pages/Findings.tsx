@@ -42,16 +42,9 @@ export function Findings() {
 
   return (
     <div className="findings">
-      <div className="findings-head">
-        <h2>Findings</h2>
-        <p className="muted small">What staff noticed on their walks. Turn anything that needs work into a task.</p>
-      </div>
-
-      <div className="seg obs-tabs">
-        <button className={tab === "review" ? "on" : ""} onClick={() => setTab("review")}>
-          To review{toReview.length > 0 && <span className="obs-count">{toReview.length}</span>}
-        </button>
-        <button className={tab === "history" ? "on" : ""} onClick={() => setTab("history")}>History</button>
+      <div className="filters">
+        <button className={`pill ${tab === "review" ? "active" : ""}`} onClick={() => setTab("review")}>To review <span className="count">{toReview.length}</span></button>
+        <button className={`pill ${tab === "history" ? "active" : ""}`} onClick={() => setTab("history")}>History <span className="count">{history.length}</span></button>
       </div>
 
       {shown.length === 0 ? (

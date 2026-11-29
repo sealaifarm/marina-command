@@ -35,7 +35,7 @@ export default function App() {
             <Route path="marina/map" element={<MarinaMap />} />
             <Route path="marina/dock-walks" element={<DockWalksPage />} />
             <Route path="marina/dock-walks/:walkId" element={<DockWalkRun />} />
-            <Route path="marina/observations" element={<Navigate to="/marina/dock-walks" replace />} />
+            <Route path="marina/observations" element={<Navigate to="/marina/dock-walks?tab=findings" replace />} />
             <Route path="marina/float-plans" element={<FloatPlansPage />} />
             <Route path="marina/tasks" element={<TasksPage />} />
             <Route path="marina/customer-reports" element={<CustomerReportsPage />} />
