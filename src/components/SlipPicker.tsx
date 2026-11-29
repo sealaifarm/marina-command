@@ -110,7 +110,7 @@ export function SlipPicker({
       }
     >
       <div className="small muted" style={{ marginBottom: 16 }}>
-        {boat.length} ft long · {boat.beam} ft beam · {boat.draft} ft draft · {boat.power} · {fmtDay(arrival)} to {fmtDay(departure)}
+        {boat.length} ft long · {boat.beam} ft beam · {boat.draft} ft draft · {boat.power} · {fmtDay(arrival)} → {fmtDay(departure)}
       </div>
       <SlipChooser matches={matches} selected={sel} onSelect={setSel} />
       <div style={{ height: 18 }} />

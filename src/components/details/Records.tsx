@@ -5,7 +5,7 @@ import {
 import { useStore, uid } from "../../data/store";
 import type { Boat, Customer, LeadStatus, Priority, TaskStatus } from "../../data/types";
 import { byId, fullName, occupant } from "../../data/selectors";
-import { fmtDate, fmtDay, nowISO, relDay, timeAgo, today, timeAgoLc } from "../../lib/date";
+import { fmtDate, fmtDay, fmtTime, nowISO, relDay, timeAgo, today, timeAgoLc } from "../../lib/date";
 import { evaluateSlip } from "../../lib/recommend";
 import { Confirm, DField, Modal, LeadPill, LinkCard, PriorityPill, ReportPill, SlipChip, TaskPill } from "../ui";
 import { ContactButtons, History, NotesBox, useGo } from "./common";
@@ -89,7 +89,7 @@ export function CustomerBody({ id }: { id: string }) {
         <h3>Reservations</h3>
         {res.length === 0 && <div className="empty-inline" style={{ paddingTop: 0 }}>No reservations.</div>}
         {res.slice(0, 5).map((r) => (
-          <LinkCard key={r.id} icon={<CalendarCheck />} title={`${fmtDay(r.arrival)} to ${fmtDay(r.departure)}`} sub={`${byId(state.boats, r.boatId)?.name} · ${r.slipId ?? "No slip yet"}`} onClick={() => go({ type: "reservation", id: r.id })} />
+          <LinkCard key={r.id} icon={<CalendarCheck />} title={`${fmtDay(r.arrival)} → ${fmtDay(r.departure)}`} sub={`${byId(state.boats, r.boatId)?.name} · ${r.slipId ?? "No slip yet"}`} onClick={() => go({ type: "reservation", id: r.id })} />
         ))}
       </div>
       <div className="d-section">
@@ -207,7 +207,7 @@ export function BoatBody({ id }: { id: string }) {
         <div className="d-section">
           <h3>Reservations</h3>
           {res.slice(0, 4).map((r) => (
-            <LinkCard key={r.id} icon={<CalendarCheck />} title={`${fmtDay(r.arrival)} to ${fmtDay(r.departure)}`} sub={r.slipId ? `Slip ${r.slipId}` : "No slip yet"} onClick={() => go({ type: "reservation", id: r.id })} />
+            <LinkCard key={r.id} icon={<CalendarCheck />} title={`${fmtDay(r.arrival)} → ${fmtDay(r.departure)}`} sub={r.slipId ? `Slip ${r.slipId}` : "No slip yet"} onClick={() => go({ type: "reservation", id: r.id })} />
           ))}
         </div>
       )}
@@ -244,7 +244,7 @@ export function ReservationHeader({ id }: { id: string }) {
       <div className="eyebrow">Reservation</div>
       <h2>{b?.name}</h2>
       <div className="meta-row">
-        <span className="small muted">{r.status === "Checked in" ? "Here now" : r.status === "Checked out" ? "Left" : r.status === "Cancelled" ? "Cancelled" : "Arriving"} · {fmtDay(r.arrival)} to {fmtDay(r.departure)}</span>
+        <span className="small muted">{r.status === "Checked in" ? "Here now" : r.status === "Checked out" ? "Left" : r.status === "Cancelled" ? "Cancelled" : "Arriving"} · {fmtDay(r.arrival)} → {fmtDay(r.departure)}</span>
       </div>
     </>
   );
@@ -271,7 +271,7 @@ export function ReservationBody({ id }: { id: string }) {
       <div className="d-section">
         <h3>Stay</h3>
         <div className="d-grid">
-          <DField label="Arriving" value={fmtDay(r.arrival)} />
+          <DField label="Arriving" value={`${fmtDay(r.arrival)}${r.eta && r.status !== "Checked in" && r.status !== "Checked out" ? `, ${fmtTime(r.eta)}` : ""}`} />
           <DField label="Leaving" value={fmtDay(r.departure)} />
           <DField label="Slip" value={r.slipId ? <SlipChip slipId={r.slipId} onClick={() => go({ type: "slip", id: r.slipId! })} /> : "Not assigned"} span />
         </div>

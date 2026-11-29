@@ -3,7 +3,7 @@ import { AlertTriangle, Sailboat, User } from "lucide-react";
 import { useStore, uid } from "../data/store";
 import type { Boat, Customer, Power, Reservation } from "../data/types";
 import { byId, fullName } from "../data/selectors";
-import { addDays, fmtDay, nowISO, today } from "../lib/date";
+import { addDays, nowISO, today } from "../lib/date";
 import { evaluateSlip } from "../lib/recommend";
 import { Field, Modal } from "./ui";
 import { SlipChooser, useSlipMatches } from "./SlipPicker";
@@ -33,7 +33,7 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
   });
   const [arrival, setArrival] = useState(editing?.arrival ?? prefill.arrival ?? today());
   const [departure, setDeparture] = useState(editing?.departure ?? prefill.departure ?? addDays(prefill.arrival ?? today(), 2));
-  const eta = editing?.eta ?? state.settings.checkInTime;
+  const [eta, setEta] = useState(editing?.eta ?? "");
   const status = "Confirmed" as const;
   const [slipId, setSlipId] = useState<string | null>(editing?.slipId ?? prefill.slipId ?? null);
   const [notes, setNotes] = useState(editing?.notes ?? "");
@@ -62,7 +62,7 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
     setTried(true);
     if (!canSave) return;
     if (editing) {
-      update("reservations", editing.id, { arrival, departure, slipId, notes });
+      update("reservations", editing.id, { arrival, departure, eta, slipId, notes });
       log(`Updated reservation ${editing.code}`, { reservationId: editing.id, customerId: editing.customerId, boatId: editing.boatId, slipId });
       toast("Reservation updated");
       onClose();
@@ -149,9 +149,10 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
       {/* DATES */}
       <div className="form-section">
         <h3>Dates</h3>
-        <div className="form-grid">
-          <Field label="Arriving" hint={fmtDay(arrival)}><input type="date" value={arrival} onChange={(e) => { const v = e.target.value; if (!v) return; setArrival(v); if (departure <= v) setDeparture(addDays(v, 1)); }} /></Field>
-          <Field label="Leaving" error={!datesOk} hint={datesOk ? fmtDay(departure) : "Must be after the arrival day"}><input type="date" value={departure} min={addDays(arrival, 1)} onChange={(e) => e.target.value && setDeparture(e.target.value)} /></Field>
+        <div className="form-grid three">
+          <Field label="Arriving" hint={arrival === today() ? "Today" : undefined}><input type="date" value={arrival} onChange={(e) => { const v = e.target.value; if (!v) return; setArrival(v); if (departure <= v) setDeparture(addDays(v, 1)); }} /></Field>
+          <Field label="Leaving" error={!datesOk} hint={datesOk ? undefined : "Must be after the arrival day"}><input type="date" value={departure} min={addDays(arrival, 1)} onChange={(e) => e.target.value && setDeparture(e.target.value)} /></Field>
+          <Field label="Arrival time" hint="Optional"><input type="time" value={eta} onChange={(e) => setEta(e.target.value)} /></Field>
         </div>
       </div>
 
