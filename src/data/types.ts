@@ -1,0 +1,214 @@
+export type Power = "30A" | "50A" | "100A";
+
+export interface Dock {
+  id: string; // "A"
+  name: string; // "Dock A"
+  description: string;
+}
+
+export interface Slip {
+  id: string; // "A-01"
+  dockId: string;
+  number: number;
+  side: "left" | "right";
+  length: number; // ft, max LOA
+  width: number; // ft, max beam
+  depth: number; // ft at MLW
+  power: Power[];
+  water: boolean;
+  type: "annual" | "transient";
+  maintenance?: string; // reason when out of service
+  notes: string;
+}
+
+export interface Customer {
+  id: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  city: string;
+  kind: "tenant" | "transient";
+  since: string; // ISO date
+  notes: string;
+}
+
+export interface Boat {
+  id: string;
+  name: string;
+  make: string;
+  type: "Sail" | "Power" | "Catamaran" | "Trawler";
+  year: number;
+  length: number;
+  beam: number;
+  draft: number;
+  power: Power;
+  registration: string;
+  ownerId: string;
+  slipId: string | null; // home slip for annual tenants
+  notes: string;
+}
+
+export type ReservationStatus = "Pending" | "Confirmed" | "Checked in" | "Checked out" | "Cancelled";
+
+export interface Reservation {
+  id: string;
+  code: string;
+  customerId: string;
+  boatId: string;
+  slipId: string | null;
+  arrival: string; // ISO date
+  departure: string; // ISO date
+  eta: string; // "14:00"
+  status: ReservationStatus;
+  rate: number; // per ft per night
+  notes: string;
+  createdAt: string;
+}
+
+export type TaskStatus = "To do" | "In progress" | "Done";
+export type Priority = "High" | "Normal" | "Low";
+
+export interface Task {
+  id: string;
+  title: string;
+  details: string;
+  slipId: string | null;
+  dockId: string | null;
+  assigneeId: string | null;
+  due: string | null;
+  priority: Priority;
+  status: TaskStatus;
+  reportId: string | null;
+  walkId: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export type ReportStatus = "New" | "Reviewed" | "Task created" | "Resolved";
+
+export interface CustomerReport {
+  id: string;
+  customerId: string | null;
+  reporterName: string;
+  slipId: string | null;
+  dockId: string | null;
+  category: "Electrical" | "Water" | "Dock repair" | "Security" | "Neighbor boat" | "Other";
+  message: string;
+  status: ReportStatus;
+  taskId: string | null;
+  createdAt: string;
+}
+
+export type IssueKind = "Shore power" | "Lines" | "Fenders" | "Water" | "Dock damage" | "Boat condition" | "Other";
+
+export interface WalkEntry {
+  slipId: string;
+  occupancy: "occupied" | "vacant" | null;
+  match: "expected" | "different" | null;
+  otherBoat: string;
+  issues: IssueKind[];
+  note: string;
+  expectedBoatId: string | null;
+  /** task created from this observation */
+  taskId?: string | null;
+  /** set when staff decide the observation needs no action */
+  dismissedAt?: string | null;
+}
+
+export interface DockWalk {
+  id: string;
+  dockId: string;
+  staffId: string;
+  startedAt: string;
+  completedAt: string | null;
+  entries: WalkEntry[];
+}
+
+export type LeadStatus = "New" | "Contacted" | "Qualified" | "Won" | "Lost";
+
+export interface Lead {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  boat: string;
+  boatLength: number;
+  interest: "Annual slip" | "Seasonal slip" | "Transient" | "Winter storage";
+  status: LeadStatus;
+  followUp: string | null;
+  ownerId: string | null;
+  notes: string;
+  createdAt: string;
+}
+
+export interface Contact {
+  id: string;
+  name: string;
+  company: string;
+  role: string;
+  category: "Vendor" | "Service" | "Emergency" | "Authority";
+  phone: string;
+  email: string;
+  notes: string;
+}
+
+export interface Staff {
+  id: string;
+  name: string;
+  role: "Manager" | "Dockhand" | "Office" | "Maintenance";
+  email: string;
+  phone: string;
+  /** pages this person can open (see src/lib/access.ts); missing = defaults for their role */
+  allowed?: string[];
+  active: boolean;
+}
+
+export interface ActivityItem {
+  id: string;
+  at: string;
+  staffId: string | null;
+  text: string;
+  slipId?: string | null;
+  customerId?: string | null;
+  boatId?: string | null;
+  reservationId?: string | null;
+}
+
+export interface MarinaSettings {
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  checkInTime: string;
+  checkOutTime: string;
+  transientRate: number; // per ft per night
+  walkReminderDays: number;
+}
+
+export interface State {
+  settings: MarinaSettings;
+  docks: Dock[];
+  slips: Slip[];
+  customers: Customer[];
+  boats: Boat[];
+  reservations: Reservation[];
+  tasks: Task[];
+  reports: CustomerReport[];
+  walks: DockWalk[];
+  leads: Lead[];
+  contacts: Contact[];
+  staff: Staff[];
+  activity: ActivityItem[];
+  currentUserId: string;
+}
+
+export type EntityRef =
+  | { type: "slip"; id: string }
+  | { type: "customer"; id: string }
+  | { type: "boat"; id: string }
+  | { type: "reservation"; id: string }
+  | { type: "task"; id: string }
+  | { type: "report"; id: string }
+  | { type: "lead"; id: string }
+  | { type: "contact"; id: string };
