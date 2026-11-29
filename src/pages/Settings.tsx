@@ -363,7 +363,7 @@ function UserEditor({ user, isSelf, onClose, onSave, onToggleActive, invite }: {
           <input type="email" readOnly={!!invite && !!user} value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />
         </Field>
         {!(invite && !user) && <Field label="Phone"><input type="tel" readOnly={lockDetails} value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} /></Field>}
-        <Field label="Role" span>
+        <Field label="Role" span hint={isSelf ? "You can't change your own role. Ask another manager." : v.role === "Manager" ? "Managers can open Settings, invite people and change anyone's access. You can have more than one." : undefined}>
           <div className="seg fill role-seg">
             {(["Manager", "Office", "Dockhand", "Maintenance"] as Staff["role"][]).map((r) => (
               <button key={r} disabled={isSelf && r !== "Manager"} className={v.role === r ? "on" : ""} onClick={() => setV({ ...v, role: r, allowed: ROLE_DEFAULTS[r] })}>{r}</button>

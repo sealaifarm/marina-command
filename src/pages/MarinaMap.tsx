@@ -394,7 +394,7 @@ export default function MarinaMap() {
               );
             })}
           </svg>
-          <div className="zoom-ctl">
+          <div className="zoom-ctl" style={state.docks.length ? undefined : { display: "none" }}>
             <button onClick={() => zoomAt(0.7)} aria-label="Zoom in"><Plus /></button>
             <button onClick={() => zoomAt(1 / 0.7)} aria-label="Zoom out"><Minus /></button>
             <button onClick={() => { setDockFocus(null); fit(); }} aria-label="Show whole marina"><Maximize /></button>
