@@ -34,6 +34,8 @@ export interface Customer {
   kind: "tenant" | "transient";
   since: string; // ISO date
   notes: string;
+  /** secret for this customer's personal QR code */
+  portalToken?: string;
 }
 
 export interface Boat {
@@ -101,6 +103,10 @@ export interface CustomerReport {
   status: ReportStatus;
   taskId: string | null;
   createdAt: string;
+  /** contact phone left on the customer page */
+  phone?: string;
+  /** "page" when sent from the customer QR page */
+  source?: "page" | "staff";
 }
 
 export type IssueKind = "Shore power" | "Lines" | "Fenders" | "Water" | "Dock damage" | "Boat condition" | "Other";
@@ -178,6 +184,27 @@ export interface ActivityItem {
   reservationId?: string | null;
 }
 
+export interface FloatPlan {
+  id: string;
+  customerId: string | null;
+  boatId: string | null;
+  boatName: string;
+  slipId: string | null;
+  name: string;
+  phone: string;
+  people: number;
+  destination: string;
+  departAt: string; // ISO timestamp
+  returnBy: string; // ISO timestamp
+  emergencyName: string;
+  emergencyPhone: string;
+  notes: string;
+  status: "Out" | "Returned" | "Cancelled";
+  source: "customer" | "staff";
+  createdAt: string;
+  returnedAt: string | null;
+}
+
 export interface MarinaSettings {
   name: string;
   address: string;
@@ -203,7 +230,10 @@ export interface State {
   contacts: Contact[];
   staff: Staff[];
   activity: ActivityItem[];
+  floatPlans: FloatPlan[];
   currentUserId: string;
+  /** code in the customer page link (/m/:code) */
+  publicCode?: string;
 }
 
 export type EntityRef =
@@ -214,4 +244,5 @@ export type EntityRef =
   | { type: "task"; id: string }
   | { type: "report"; id: string }
   | { type: "lead"; id: string }
-  | { type: "contact"; id: string };
+  | { type: "contact"; id: string }
+  | { type: "floatplan"; id: string };

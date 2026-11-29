@@ -1,5 +1,5 @@
 import type {
-  ActivityItem, Boat, Contact, Customer, CustomerReport, Dock, DockWalk, Lead, Power, Reservation, Slip, Staff, State, Task, WalkEntry,
+  ActivityItem, Boat, FloatPlan, Contact, Customer, CustomerReport, Dock, DockWalk, Lead, Power, Reservation, Slip, Staff, State, Task, WalkEntry,
 } from "./types";
 import { addDays, isoAt, today } from "../lib/date";
 
@@ -322,6 +322,23 @@ export function buildSeed(): State {
     { id: "a4", at: isoAt(-6, "10:00"), staffId: "st3", text: "Checked out Cormorant", slipId: "D-04", reservationId: reservations[11].id, boatId: tb[11].id, customerId: tb[11].ownerId },
   ];
 
+  const fp = (id: string, b: Boat, departOff: number, departTime: string, returnOff: number, returnTime: string, status: FloatPlan["status"], dest: string, people: number, source: FloatPlan["source"]): FloatPlan => {
+    const c = customers.find((x) => x.id === b.ownerId)!;
+    return {
+      id, customerId: c.id, boatId: b.id, boatName: b.name, slipId: b.slipId, name: `${c.firstName} ${c.lastName}`, phone: c.phone,
+      people, destination: dest, departAt: isoAt(departOff, departTime), returnBy: isoAt(returnOff, returnTime),
+      emergencyName: "Family at home", emergencyPhone: "(410) 555-0199", notes: "", status, source,
+      createdAt: isoAt(departOff, departTime), returnedAt: status === "Returned" ? isoAt(returnOff, returnTime) : null,
+    };
+  };
+  const residentBoats = boats.filter((b) => b.slipId);
+  const floatPlans: FloatPlan[] = [
+    fp("fp1", residentBoats[4], 0, "08:30", 0, "17:00", "Out", "St. Michaels and back", 3, "customer"),
+    fp("fp2", residentBoats[11], -1, "07:00", 0, "06:00", "Out", "Solomons Island", 2, "customer"),
+    fp("fp3", residentBoats[20], -1, "09:00", 2, "16:00", "Out", "Oxford, overnight at anchor", 4, "staff"),
+    fp("fp4", residentBoats[7], -3, "10:00", -3, "18:00", "Returned", "Day sail on the bay", 2, "customer"),
+  ];
+
   return {
     settings: {
       name: "Golden Tide Marina",
@@ -345,6 +362,8 @@ export function buildSeed(): State {
     contacts,
     staff,
     activity,
+    floatPlans,
     currentUserId: "st1",
+    publicCode: "demo",
   };
 }

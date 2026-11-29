@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Anchor, Check, Lock, Pencil, Plus } from "lucide-react";
+import { Anchor, Check, Lock, Pencil, Plus, QrCode as QrCodeIcon } from "lucide-react";
 import { useStore, uid } from "../data/store";
 import type { Dock, Power, Slip, Staff } from "../data/types";
 import { slipStatus, STATUS_META } from "../data/selectors";
 import { Avatar, Empty, Field, Modal, PageHead, Pill } from "../components/ui";
 import { isCloud } from "../lib/supabase";
+import { customerPageUrl, QrPanel } from "../components/QrCode";
 import { timeAgoLc } from "../lib/date";
 import { useMarinas } from "../components/CloudGate";
 import { cancelInvitation, listInvitations, resendInvitation, sendInvitation, type Invitation } from "../data/cloud";
@@ -445,5 +446,30 @@ function UserEditor({ user, isSelf, onClose, onSave, onToggleActive, invite }: {
         </div>
       </div>
     </Modal>
+  );
+}
+
+export function SettingsCustomerPage() {
+  const { state } = useStore();
+  if (!state.publicCode) {
+    return (
+      <>
+        <PageHead title="Customer Page" sub="A QR code your customers scan to report problems or file a float plan." />
+        <div className="card"><Empty icon={<QrCodeIcon />} text="The customer page needs one more database update. Run supabase/migrations/0002_customer_page.sql in Supabase, then refresh." /></div>
+      </>
+    );
+  }
+  return (
+    <>
+      <PageHead title="Customer Page" sub="A QR code your customers scan to report problems or file a float plan. No app or login needed." />
+      <div className="card card-pad">
+        <QrPanel url={customerPageUrl(state.publicCode)} title={state.settings.name} subtitle="Need help or going out?" fileName={`${state.settings.name} QR code`} />
+        <div className="qr-what">
+          <div><b>Report a problem</b>Arrives in Marina → Customer Reports.</div>
+          <div><b>Going out on the water</b>Arrives in Marina → Float Plans.</div>
+        </div>
+      </div>
+      <p className="small muted" style={{ marginTop: 14 }}>Print it for the dock office, gates and restrooms. For a code that fills in a customer's name, boat and slip for them, open the customer and choose QR code.</p>
+    </>
   );
 }

@@ -15,6 +15,7 @@ export const ACCESS_MODULES: AccessModule[] = [
       { key: "/marina/map", label: "Marina Map" },
       { key: "/marina/dock-walks", label: "Dock Walks" },
       { key: "/marina/observations", label: "Observations" },
+      { key: "/marina/float-plans", label: "Float Plans" },
       { key: "/marina/tasks", label: "Tasks" },
       { key: "/marina/customer-reports", label: "Customer Reports" },
     ],
@@ -46,17 +47,18 @@ export const ROLE_DEFAULTS: Record<Staff["role"], string[]> = {
   Manager: ALL_PAGES,
   Office: ALL_PAGES,
   Dockhand: [
-    "/marina/map", "/marina/dock-walks", "/marina/observations", "/marina/tasks", "/marina/customer-reports",
+    "/marina/map", "/marina/dock-walks", "/marina/observations", "/marina/float-plans", "/marina/tasks", "/marina/customer-reports",
     "/customers", "/customers/boats", "/customers/contacts",
     "/reservations", "/reservations/arrivals", "/reservations/departures", "/reservations/availability",
   ],
-  Maintenance: ["/marina/map", "/marina/dock-walks", "/marina/observations", "/marina/tasks", "/marina/customer-reports", "/customers/contacts"],
+  Maintenance: ["/marina/map", "/marina/dock-walks", "/marina/observations", "/marina/float-plans", "/marina/tasks", "/marina/customer-reports", "/customers/contacts"],
 };
 
 export const isManager = (s?: Staff) => s?.role === "Manager";
 
 export function allowedPages(s?: Staff): string[] {
   if (!s) return [];
+  if (s.role === "Manager") return ALL_PAGES;
   return s.allowed ?? ROLE_DEFAULTS[s.role];
 }
 

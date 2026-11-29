@@ -35,6 +35,7 @@ export function Layout() {
   const [taskForm, setTaskForm] = useState<TaskPrefill | null>(null);
   const t = today();
 
+  const overdueFloat = state.floatPlans.filter((f) => f.status === "Out" && new Date(f.returnBy).getTime() < Date.now()).length;
   const toReview = allFindings(state).filter((f) => f.state === "review").length;
   const newReports = state.reports.filter((r) => r.status === "New").length;
   const arrivalsToday = state.reservations.filter((r) => r.arrival === t && (r.status === "Confirmed" || r.status === "Pending")).length;
@@ -49,6 +50,7 @@ export function Layout() {
         { to: "/marina/map", label: "Marina Map" },
         { to: "/marina/dock-walks", label: "Dock Walks" },
         { to: "/marina/observations", label: "Observations", badge: toReview },
+        { to: "/marina/float-plans", label: "Float Plans", badge: overdueFloat },
         { to: "/marina/tasks", label: "Tasks", badge: myOpenTasks, soft: true },
         { to: "/marina/customer-reports", label: "Customer Reports", badge: newReports },
       ],
@@ -78,6 +80,7 @@ export function Layout() {
         { to: "/settings", label: "Marina" },
         { to: "/settings/docks", label: "Docks & Slips" },
         { to: "/settings/users", label: "Users & Access" },
+        { to: "/settings/customer-page", label: "Customer Page" },
         { to: "/settings/preferences", label: "Preferences" },
       ],
     },

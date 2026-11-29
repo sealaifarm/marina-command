@@ -1,17 +1,18 @@
 import { useState } from "react";
 import {
-  AlertTriangle, CalendarCheck, CalendarPlus, Check, ClipboardList, Footprints, LogIn, LogOut, MapPin, Pencil, Sailboat, Trash2, User, UserPlus, X,
+  AlertTriangle, CalendarCheck, CalendarPlus, Check, ClipboardList, Footprints, LogIn, LogOut, MapPin, Pencil, QrCode, Sailboat, Trash2, User, UserPlus, X,
 } from "lucide-react";
 import { useStore, uid } from "../../data/store";
 import type { Boat, Customer, LeadStatus, Priority, TaskStatus } from "../../data/types";
 import { byId, fullName, money, occupant, reservationTotal } from "../../data/selectors";
 import { fmtDate, fmtTime, nights, nowISO, relDay, timeAgo, today, timeAgoLc } from "../../lib/date";
 import { evaluateSlip } from "../../lib/recommend";
-import { Confirm, DField, LeadPill, LinkCard, PriorityPill, ReportPill, ResPill, SlipChip, TaskPill } from "../ui";
+import { Confirm, DField, Modal, LeadPill, LinkCard, PriorityPill, ReportPill, ResPill, SlipChip, TaskPill } from "../ui";
 import { ContactButtons, History, NotesBox, useGo } from "./common";
 import { EditModal, type FieldDef } from "../EditModal";
 import { SlipPicker } from "../SlipPicker";
 import { useUI } from "../Layout";
+import { customerPageUrl, QrPanel } from "../QrCode";
 
 /* ================= CUSTOMER ================= */
 export const customerFields: FieldDef[] = [
@@ -120,16 +121,31 @@ export function CustomerBody({ id }: { id: string }) {
   );
 }
 
+function newToken() {
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
 export function CustomerActions({ id }: { id: string }) {
   const { state, update } = useStore();
   const ui = useUI();
   const [edit, setEdit] = useState(false);
+  const [qr, setQr] = useState(false);
   const c = byId(state.customers, id);
   if (!c) return null;
   return (
     <>
       <button className="btn primary" onClick={() => ui.newReservation({ customerId: c.id })}><CalendarPlus />New reservation</button>
+      {state.publicCode && <button className="btn" onClick={() => { if (!c.portalToken) update("customers", c.id, { portalToken: newToken() }); setQr(true); }}><QrCode />QR code</button>}
       <button className="btn push" onClick={() => setEdit(true)}><Pencil />Edit</button>
+      {qr && c.portalToken && state.publicCode && (
+        <Modal title={`QR code for ${fullName(c)}`} onClose={() => setQr(false)}>
+          <p className="small muted" style={{ margin: "0 0 18px" }}>Scanning it opens the customer page with {c.firstName}'s name, boat and slip already filled in. Only give it to {c.firstName}.</p>
+          <QrPanel url={customerPageUrl(state.publicCode, c.portalToken)} title={fullName(c)} subtitle={state.settings.name} fileName={`${fullName(c)} QR code`} />
+          <div style={{ height: 22 }} />
+        </Modal>
+      )}
       {edit && <EditModal title="Edit customer" fields={customerFields} initial={c as unknown as Record<string, unknown>} onClose={() => setEdit(false)} onSave={(v) => update("customers", c.id, v as Partial<Customer>)} />}
     </>
   );
@@ -486,6 +502,13 @@ export function ReportBody({ id }: { id: string }) {
           <div className="empty-inline" style={{ paddingTop: 0 }}>{r.dockId ? `Dock ${r.dockId}` : "Marina wide"}</div>
         )}
       </div>
+      {!c && r.phone && (
+        <div className="d-section">
+          <h3>Reported by</h3>
+          <div className="d-grid"><DField label="Name" value={r.reporterName} /><DField label="Phone" value={r.phone} /></div>
+          <ContactButtons phone={r.phone} />
+        </div>
+      )}
       {c && (
         <div className="d-section">
           <h3>Reported by</h3>

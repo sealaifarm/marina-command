@@ -5,8 +5,10 @@ import type { EntityRef } from "../data/types";
 import { useEscape } from "./ui";
 import { SlipActions, SlipBody, SlipHeader } from "./details/SlipDetails";
 import * as R from "./details/Records";
+import * as F from "./details/FloatPlanDetails";
 
-const COLL: Record<EntityRef["type"], "slips" | "customers" | "boats" | "reservations" | "tasks" | "reports" | "leads" | "contacts"> = {
+const COLL: Record<EntityRef["type"], "slips" | "customers" | "boats" | "reservations" | "tasks" | "reports" | "leads" | "contacts" | "floatPlans"> = {
+  floatplan: "floatPlans",
   slip: "slips", customer: "customers", boat: "boats", reservation: "reservations", task: "tasks", report: "reports", lead: "leads", contact: "contacts",
 };
 
@@ -28,6 +30,7 @@ export function EntityDrawer() {
     case "task": head = <R.TaskHeader id={ref.id} />; body = <R.TaskBody id={ref.id} />; actions = <R.TaskActions id={ref.id} />; break;
     case "report": head = <R.ReportHeader id={ref.id} />; body = <R.ReportBody id={ref.id} />; actions = <R.ReportActions id={ref.id} />; break;
     case "lead": head = <R.LeadHeader id={ref.id} />; body = <R.LeadBody id={ref.id} />; actions = <R.LeadActions id={ref.id} />; break;
+    case "floatplan": head = <F.FloatPlanHeader id={ref.id} />; body = <F.FloatPlanBody id={ref.id} />; actions = <F.FloatPlanActions id={ref.id} />; break;
     case "contact": head = <R.ContactHeader id={ref.id} />; body = <R.ContactBody id={ref.id} />; actions = <R.ContactActions id={ref.id} />; break;
   }
 

@@ -9,12 +9,14 @@ import { BoatsPage, ContactsPage, CustomersPage, LeadsPage } from "./pages/Peopl
 import { ArrivalsPage, AvailabilityPage, DeparturesPage, ReservationsPage } from "./pages/Reservations";
 import ReportsPage from "./pages/Reports";
 import ObservationsPage from "./pages/Observations";
+import FloatPlansPage from "./pages/FloatPlans";
 import Landing from "./pages/public/Landing";
+import CustomerPage from "./pages/public/CustomerPage";
 import Login, { ForgotPassword, Join, ResetPassword } from "./pages/public/Login";
 import { CloudGate, Splash } from "./components/CloudGate";
 import { isCloud } from "./lib/supabase";
 import { useSession } from "./lib/auth";
-import { SettingsDocks, SettingsMarina, SettingsPreferences, SettingsUsers } from "./pages/Settings";
+import { SettingsCustomerPage, SettingsDocks, SettingsMarina, SettingsPreferences, SettingsUsers } from "./pages/Settings";
 
 export default function App() {
   return (
@@ -26,6 +28,7 @@ export default function App() {
           <Route path="forgot-password" element={<ForgotPassword />} />
           <Route path="reset-password" element={<ResetPassword />} />
           <Route path="join" element={<Join />} />
+          <Route path="m/:code" element={<CustomerPage />} />
           <Route element={<RequireSession />}>
           <Route element={<Layout />}>
             <Route index element={<Dashboard />} />
@@ -34,6 +37,7 @@ export default function App() {
             <Route path="marina/dock-walks" element={<DockWalksPage />} />
             <Route path="marina/dock-walks/:walkId" element={<DockWalkRun />} />
             <Route path="marina/observations" element={<ObservationsPage />} />
+            <Route path="marina/float-plans" element={<FloatPlansPage />} />
             <Route path="marina/tasks" element={<TasksPage />} />
             <Route path="marina/customer-reports" element={<CustomerReportsPage />} />
             <Route path="customers" element={<CustomersPage />} />
@@ -49,6 +53,7 @@ export default function App() {
             <Route path="settings/docks" element={<SettingsDocks />} />
             <Route path="settings/users" element={<SettingsUsers />} />
             <Route path="settings/preferences" element={<SettingsPreferences />} />
+            <Route path="settings/customer-page" element={<SettingsCustomerPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
           </Route>

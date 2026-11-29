@@ -4,7 +4,7 @@ import type { MarinaSettings, Staff, State } from "./types";
 import { sortPlaces } from "./selectors";
 
 /** Collections stored in the `records` table, one row per item. */
-export const RECORD_KINDS = ["docks", "slips", "customers", "boats", "reservations", "tasks", "reports", "walks", "leads", "contacts", "activity"] as const;
+export const RECORD_KINDS = ["docks", "slips", "customers", "boats", "reservations", "tasks", "reports", "walks", "leads", "contacts", "activity", "floatPlans"] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 export interface MembershipSummary { marinaId: string; marinaName: string; role: Staff["role"]; active: boolean }
@@ -59,7 +59,7 @@ async function loadStaff(marinaId: string): Promise<Staff[]> {
 /** Everything the app needs for one marina, in the same shape as the local demo state. */
 export async function loadMarinaState(marinaId: string, userId: string): Promise<State> {
   const client = sb();
-  const { data: marina, error } = await client.from("marinas").select("name, settings").eq("id", marinaId).single();
+  const { data: marina, error } = await client.from("marinas").select("name, settings, public_code").eq("id", marinaId).single();
   if (error) throw error;
 
   const rows: { kind: RecordKind; data: unknown }[] = [];
@@ -75,6 +75,7 @@ export async function loadMarinaState(marinaId: string, userId: string): Promise
     settings: { ...DEFAULT_SETTINGS, ...(marina.settings as Partial<MarinaSettings>), name: marina.name as string },
     staff: await loadStaff(marinaId),
     currentUserId: userId,
+    publicCode: (marina.public_code as string | null) ?? undefined,
   } as State;
   for (const k of RECORD_KINDS) (state as unknown as Record<string, unknown[]>)[k] = [];
   for (const r of rows) (state as unknown as Record<string, unknown[]>)[r.kind]?.push(r.data);

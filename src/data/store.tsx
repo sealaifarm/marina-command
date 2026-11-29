@@ -7,7 +7,7 @@ import { RECORD_KINDS, reloadStaff, saveMember, saveRecords, saveSettings, subsc
 
 const KEY = "marina-command:v1";
 
-type Collections = Omit<State, "settings" | "currentUserId">;
+type Collections = Omit<State, "settings" | "currentUserId" | "publicCode">;
 type CollKey = keyof Collections;
 type Item<K extends CollKey> = Collections[K][number];
 
@@ -18,7 +18,11 @@ export function uid(prefix: string) {
 function load(): State {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as State;
+    if (raw) {
+      const s = JSON.parse(raw) as State;
+      // fill in collections added after this browser first saved its data
+      return { ...s, floatPlans: s.floatPlans ?? buildSeed().floatPlans, publicCode: s.publicCode ?? "demo" };
+    }
   } catch {
     /* fall through to a fresh start */
   }
@@ -114,6 +118,14 @@ export function StoreProvider({ children, initial, marinaId }: { children: React
       toastRef.current(`Couldn't save your last change. ${(e as Error).message || "Check your connection."}`);
     }
   }
+
+  // Demo mode: pick up changes made in another tab (for example the customer page)
+  useEffect(() => {
+    if (marinaId) return;
+    const h = (e: StorageEvent) => { if (e.key === KEY && e.newValue) setState((s) => ({ ...s, ...(JSON.parse(e.newValue!) as State) })); };
+    window.addEventListener("storage", h);
+    return () => window.removeEventListener("storage", h);
+  }, [marinaId]);
 
   // Live updates from other staff at this marina
   useEffect(() => {

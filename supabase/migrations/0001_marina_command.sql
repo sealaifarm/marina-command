@@ -58,7 +58,7 @@ create index if not exists invitations_marina_idx on public.invitations (marina_
 -- record itself in `data`. Every row belongs to exactly one marina.
 create table if not exists public.records (
   marina_id uuid not null references public.marinas (id) on delete cascade,
-  kind text not null check (kind in ('docks', 'slips', 'customers', 'boats', 'reservations', 'tasks', 'reports', 'walks', 'leads', 'contacts', 'activity')),
+  kind text not null check (kind in ('docks', 'slips', 'customers', 'boats', 'reservations', 'tasks', 'reports', 'walks', 'leads', 'contacts', 'activity', 'floatPlans')),
   id text not null,
   data jsonb not null,
   updated_at timestamptz not null default now(),

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, Plus, ChevronRight, ClipboardList, Footprints, LogIn, LogOut, MapPin, MessageSquareWarning } from "lucide-react";
+import { AlertTriangle, LifeBuoy, Plus, ChevronRight, ClipboardList, Footprints, LogIn, LogOut, MapPin, MessageSquareWarning } from "lucide-react";
 import { useStore } from "../data/store";
 import type { Reservation } from "../data/types";
 import { allFindings, byId, fullName, slipStatus, STATUS_META } from "../data/selectors";
@@ -40,6 +40,7 @@ export default function Dashboard() {
 
   type Attn = { key: string; icon: JSX.Element; tone: "red" | "amber" | "blue"; title: string; sub: string; go: () => void };
   const attention: Attn[] = [
+    ...(can("/marina/float-plans") ? state.floatPlans.filter((f) => f.status === "Out" && new Date(f.returnBy).getTime() < Date.now()) : []).map((f) => ({ key: `fp${f.id}`, icon: <LifeBuoy />, tone: "red" as const, title: `${f.boatName} is not back yet`, sub: `${f.name} · ${f.phone || "no phone"}`, go: () => open({ type: "floatplan", id: f.id }) })),
     ...(can("/reservations/arrivals") ? needSlip : []).map((r) => ({ key: `ns${r.id}`, icon: <MapPin />, tone: "amber" as const, title: `${byId(state.boats, r.boatId)?.name} needs a slip`, sub: `Arriving ${relDayLc(r.arrival)}${r.eta ? ` at ${fmtTime(r.eta)}` : ""}`, go: () => setAssigning(r) })),
     ...(can("/marina/tasks") ? overdueTasks : []).map((x) => ({ key: `ot${x.id}`, icon: <ClipboardList />, tone: "red" as const, title: x.title, sub: `Overdue since ${relDayLc(x.due!)}`, go: () => open({ type: "task", id: x.id }) })),
     ...(can("/marina/customer-reports") ? newReports : []).map((r) => ({ key: `nr${r.id}`, icon: <MessageSquareWarning />, tone: "blue" as const, title: `${r.reporterName}: ${r.category}`, sub: `${r.slipId ? `${r.slipId} · ` : ""}${timeAgo(r.createdAt)}`, go: () => open({ type: "report", id: r.id }) })),

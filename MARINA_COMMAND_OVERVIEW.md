@@ -206,6 +206,24 @@ A minimal list of what staff noticed on dock walks: a flagged issue, a different
 - **History rows:** show "Task to do / in progress / done" (click to open the task), or "Dismissed" with **Restore**.
 - **Data:** `WalkEntry` stores `taskId` and `dismissedAt`.
 
+### 5.3b Float Plans (`src/pages/FloatPlans.tsx`)
+- **Two tabs:**
+  - **Out now:** a count, overdue rows in red with "Overdue X hr".
+  - **History.**
+- **Each row:** slip, boat, skipper, people aboard, destination, "Back by …", Call, and **Back** (marks them returned).
+- **Drawer:** trip details, skipper (customer link), boat link, emergency contact with call buttons, notes, Mark as back, Edit, Delete.
+- **New float plan** (staff): pick a boat to fill in the owner, phone and slip, or type a boat that isn't listed.
+- Overdue plans show as a red badge in the sidebar and in the Dashboard's "Needs attention".
+
+### 5.3c Customer page and QR codes (`src/pages/public/CustomerPage.tsx`)
+- **Public, no login:** `/m/<marina code>`, built for phones with very large buttons. It has two choices:
+  - **Report a problem** → Marina → Customer Reports.
+  - **Going out on the water** (float plan) → Marina → Float Plans.
+- **Marina QR code:** Settings → Customer Page (managers). Download PNG, print a sign, copy or open the link.
+- **Personal QR code:** customer drawer → **QR code**. The link adds a secret `?c=` token, so the page greets the person by name and fills in their boat, slip and phone. If they have a float plan out, an **"I'm back with <boat>"** button appears.
+- **Security:** customers never get database access. `/api/public` checks the marina code (and the personal token), validates and limits every field, and can only add a report or float plan, or mark that customer's own plan as back. A hidden honeypot field filters bots. Personal tokens are random, 32 hex characters.
+- **Database:** `supabase/migrations/0002_customer_page.sql` adds `marinas.public_code` and the `floatPlans` record type.
+
 ### 5.4 Tasks
 - **Filters:** Open, Assigned to me, Overdue, Unassigned, Done.
 - **Table columns:** a round check-off button, the task (with a priority pill and its source, "From a customer report" or "From a dock walk"), location (slip chip, dock or marina), assignee, due pill (red when overdue, amber when due today) and status.
