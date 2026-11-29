@@ -143,7 +143,6 @@ _Naming: the people the marina serves are called **Members** in the app (the Cus
 **Slip status colors:**
 - Blue: occupied.
 - Green: available.
-- Yellow: arriving soon (a confirmed or pending reservation within 7 days).
 - Red: unavailable.
 
 **Markers:**
@@ -352,7 +351,6 @@ ActivityItem → optional slipId / customerId / boatId / reservationId (feeds Hi
 - **Slip status:**
   - Unavailable when the slip has a maintenance reason.
   - Otherwise Occupied when someone is in it.
-  - Otherwise Arriving soon when a reservation starts within 7 days.
   - Otherwise Available.
 - **Slip free for dates:** not unavailable, no resident boat, and no overlapping Pending, Confirmed or Checked-in reservation. Date ranges are half-open (arrival to departure).
 
@@ -535,7 +533,7 @@ src/
 **Recently resolved:** "Needs attention" used to also come from dock walks and new reports, with no way to clear it from the slip. It is now driven only by open tasks, and the slip sidebar links to each one.
 
 **Known minor issues:**
-- Status timing uses the device's local time zone. "Arriving soon" is fixed at 7 days.
+- Status timing uses the device's local time zone.
 - The map's "show all" view leaves empty space on very wide or very tall screens.
 - On narrow phones, small slip tiles show only the slip number; boat names appear when you zoom in or hover.
 

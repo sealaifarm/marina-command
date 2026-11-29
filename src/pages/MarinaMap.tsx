@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Anchor, Maximize, Minus, Plus, Search, X } from "lucide-react";
 import { useStore } from "../data/store";
 import {
-  fullName, nextArrival, occupant, openTasksForSlip, slipStatus, STATUS_META, type SlipStatus,
+  fullName, occupant, openTasksForSlip, slipStatus, STATUS_META, type SlipStatus,
 } from "../data/selectors";
 import { byId } from "../data/selectors";
 import { layoutMarina, type SlipGeom } from "../lib/mapLayout";
@@ -17,7 +17,6 @@ const TILE_DARK_TEXT = "#1F2A24";
 const TILE: Record<SlipStatus, string> = {
   occupied: "#4A7FEF",
   vacant: "#6FD09A",
-  reserved: "#F5D46E",
   maintenance: "#D9534F",
 };
 import { SlipActions, SlipBody, SlipHeader } from "../components/details/SlipDetails";
@@ -47,17 +46,17 @@ export default function MarinaMap() {
   const internalPrev = useRef<string | null>(null);
 
   const info = useMemo(() => {
-    const m = new Map<string, { status: SlipStatus; occ: ReturnType<typeof occupant>; attention: boolean; arriving?: ReturnType<typeof nextArrival> }>();
+    const m = new Map<string, { status: SlipStatus; occ: ReturnType<typeof occupant>; attention: boolean }>();
     for (const s of state.slips) {
       const status = slipStatus(state, s);
       const attention = openTasksForSlip(state, s.id).length > 0;
-      m.set(s.id, { status, occ: occupant(state, s.id), attention, arriving: status === "reserved" ? nextArrival(state, s.id) : undefined });
+      m.set(s.id, { status, occ: occupant(state, s.id), attention });
     }
     return m;
   }, [state]);
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { vacant: 0, occupied: 0, reserved: 0, maintenance: 0, attention: 0 };
+    const c: Record<string, number> = { vacant: 0, occupied: 0, maintenance: 0, attention: 0 };
     info.forEach((v) => { c[v.status]++; if (v.attention) c.attention++; });
     return c;
   }, [info]);
@@ -71,10 +70,9 @@ export default function MarinaMap() {
       const i = info.get(sl.id)!;
       const boat = i.occ?.boat;
       const cust = i.occ?.customer;
-      const arrBoat = i.arriving ? byId(state.boats, i.arriving.boatId) : undefined;
-      const hay = `${sl.id.replace("-", "").toLowerCase()} ${boat?.name ?? ""} ${fullName(cust)} ${arrBoat?.name ?? ""}`.toLowerCase();
+      const hay = `${sl.id.replace("-", "").toLowerCase()} ${boat?.name ?? ""} ${fullName(cust)}`.toLowerCase();
       if (hay.includes(norm) || hay.includes(s)) {
-        out.push({ slipId: sl.id, label: boat ? `${boat.name}` : `Slip ${sl.id}`, sub: boat ? `${sl.id} · ${fullName(cust)}` : arrBoat ? `Arriving: ${arrBoat.name}` : `${sl.length} ft · ${STATUS_META[i.status].label}` });
+        out.push({ slipId: sl.id, label: boat ? `${boat.name}` : `Slip ${sl.id}`, sub: boat ? `${sl.id} · ${fullName(cust)}` : `${sl.length} ft · ${STATUS_META[i.status].label}` });
       }
     }
     return out;
@@ -286,7 +284,6 @@ export default function MarinaMap() {
   const legend: { key: SlipStatus | "attention"; label: string; color: string }[] = [
     { key: "vacant", label: "Available", color: TILE.vacant },
     { key: "occupied", label: "Occupied", color: TILE.occupied },
-    { key: "reserved", label: "Arriving soon", color: TILE.reserved },
     { key: "maintenance", label: "Unavailable", color: TILE.maintenance },
     { key: "attention", label: "Needs attention", color: "transparent" },
   ];
@@ -375,8 +372,8 @@ export default function MarinaMap() {
               const i = info.get(g.slip.id)!;
               const meta = STATUS_META[i.status];
               const sel = selected === g.slip.id;
-              const boat = i.occ?.boat ?? (i.arriving ? byId(state.boats, i.arriving.boatId) : undefined);
-              const light = i.status === "vacant" || i.status === "reserved";
+              const boat = i.occ?.boat;
+              const light = i.status === "vacant";
               const ink = light ? TILE_DARK_TEXT : "#fff";
               const ty = g.y + g.h / 2;
               const nameFits = showNames && !!boat;
@@ -390,7 +387,7 @@ export default function MarinaMap() {
                   onClick={(e) => { e.stopPropagation(); if (!suppressClick.current) selectSlip(sel ? null : g.slip.id); }}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectSlip(g.slip.id); } }}
                 >
-                  <title>{`${g.slip.id} · ${boat ? `${boat.name}${i.occ ? "" : ", arriving"}` : meta.label}`}</title>
+                  <title>{`${g.slip.id} · ${boat ? boat.name : meta.label}`}</title>
                   {sel && <rect x={g.x - 3} y={g.y - 3} width={g.w + 6} height={g.h + 6} rx={9} fill="none" stroke="var(--ink)" strokeWidth={2} />}
                   <rect className="slip-bg" x={g.x} y={g.y} width={g.w} height={g.h} rx={6} fill={TILE[i.status]} stroke={light ? "rgba(0,0,0,.08)" : "none"} strokeWidth={0.8} />
                   <text x={g.x + g.w / 2} y={nameFits ? ty - 4.5 : ty} className="slip-id" fill={ink}>{g.slip.id}</text>

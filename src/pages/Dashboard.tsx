@@ -181,7 +181,7 @@ export default function Dashboard() {
                         <span className="small muted">{c("vacant")} open · {c("occupied")} occupied</span>
                       </div>
                       <div className="occ-bar">
-                        {(["occupied", "reserved", "vacant", "maintenance"] as const).map((k) => c(k) ? <div key={k} style={{ width: `${(c(k) / ds.length) * 100}%`, background: STATUS_META[k].color }} title={`${STATUS_META[k].label}: ${c(k)}`} /> : null)}
+                        {(["occupied", "vacant", "maintenance"] as const).map((k) => c(k) ? <div key={k} style={{ width: `${(c(k) / ds.length) * 100}%`, background: STATUS_META[k].color }} title={`${STATUS_META[k].label}: ${c(k)}`} /> : null)}
                       </div>
                     </div>
                   </div>

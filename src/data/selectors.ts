@@ -1,12 +1,11 @@
 import type { Boat, Customer, DockWalk, Reservation, Slip, State, Task, WalkEntry } from "./types";
 import { rangesOverlap, today } from "../lib/date";
 
-export type SlipStatus = "vacant" | "occupied" | "reserved" | "maintenance";
+export type SlipStatus = "vacant" | "occupied" | "maintenance";
 
 export const STATUS_META: Record<SlipStatus, { label: string; color: string; soft: string; text: string }> = {
   vacant: { label: "Available", color: "var(--slip-vacant)", soft: "var(--status-won-soft)", text: "#137A5F" },
   occupied: { label: "Occupied", color: "var(--slip-occupied)", soft: "var(--status-new-soft)", text: "#0077B8" },
-  reserved: { label: "Arriving soon", color: "var(--slip-reserved)", soft: "var(--status-contacted-soft)", text: "#946C00" },
   maintenance: { label: "Unavailable", color: "var(--slip-maintenance)", soft: "var(--status-lost-soft)", text: "#C0392B" },
 };
 
@@ -64,7 +63,6 @@ export function slipStatus(state: State, slip: Slip): SlipStatus {
   if (slip.maintenance) return "maintenance";
   if (slip.statusOverride) return slip.statusOverride;
   if (occupant(state, slip.id)) return "occupied";
-  if (nextArrival(state, slip.id)) return "reserved";
   return "vacant";
 }
 
