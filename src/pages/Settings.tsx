@@ -149,7 +149,7 @@ export function SettingsDocks() {
               update("slips", edit.id, v);
               const before = edit.maintenance ? "Unavailable" : edit.statusOverride ?? "auto";
               const after = v.maintenance ? "Unavailable" : v.statusOverride ?? "auto";
-              if (before !== after) log(after === "auto" ? `Slip ${edit.id} status back to automatic` : `Set slip ${edit.id} to ${after === "vacant" ? "Available" : after === "occupied" ? "Occupied" : "Unavailable"}${v.maintenance && v.maintenance !== "Unavailable" ? `: ${v.maintenance}` : v.statusNote ? `: ${v.statusNote}` : ""}`, { slipId: edit.id });
+              if (before !== after) log(after === "auto" ? `Slip ${edit.id} status back to automatic` : `Set slip ${edit.id} to ${after === "temp" ? "Temporarily available" : after === "occupied" ? "Occupied" : "Unavailable"}${v.maintenance && v.maintenance !== "Unavailable" ? `: ${v.maintenance}` : v.statusNote ? `: ${v.statusNote}` : ""}`, { slipId: edit.id });
             }
           }}
         />
@@ -207,23 +207,26 @@ function AddDock({ taken, onClose, onSave }: { taken: string[]; onClose: () => v
   );
 }
 
-type StatusChoice = "auto" | "vacant" | "occupied" | "unavailable";
-type SlipPatch = Pick<Slip, "length" | "width" | "depth" | "power" | "type" | "water" | "maintenance" | "statusOverride" | "statusNote">;
+type StatusChoice = "auto" | "temp" | "occupied" | "unavailable";
+type SlipPatch = Pick<Slip, "length" | "width" | "depth" | "power" | "type" | "water" | "maintenance" | "statusOverride" | "statusNote" | "tempUntil">;
 
 function SlipEditor({ slip, dockId, autoLabel, onClose, onSave }: { slip: Slip | null; dockId: string; autoLabel?: string; onClose: () => void; onSave: (v: SlipPatch) => void }) {
   const [v, setV] = useState({ length: slip?.length ?? 40, width: slip?.width ?? 15, depth: slip?.depth ?? 8, power: slip?.power ?? (["30A"] as Power[]), type: slip?.type ?? (dockId === "D" ? "transient" : "annual"), water: slip?.water ?? true });
-  const [status, setStatus] = useState<StatusChoice>(slip?.maintenance ? "unavailable" : slip?.statusOverride ?? "auto");
+  const startStatus: StatusChoice = slip?.maintenance ? "unavailable" : slip?.statusOverride === "occupied" ? "occupied" : slip?.statusOverride === "temp" || slip?.statusOverride === "vacant" ? "temp" : "auto";
+  const [status, setStatus] = useState<StatusChoice>(startStatus);
   const [note, setNote] = useState(slip?.maintenance && slip.maintenance !== "Unavailable" ? slip.maintenance : slip?.statusNote ?? "");
+  const [until, setUntil] = useState(slip?.tempUntil ?? "");
   const save = () => {
     onSave({
       ...v,
       maintenance: status === "unavailable" ? note.trim() || "Unavailable" : undefined,
-      statusOverride: status === "vacant" || status === "occupied" ? status : undefined,
-      statusNote: status === "vacant" || status === "occupied" ? note.trim() || undefined : undefined,
+      statusOverride: status === "temp" || status === "occupied" ? status : undefined,
+      statusNote: status === "temp" || status === "occupied" ? note.trim() || undefined : undefined,
+      tempUntil: status === "temp" && until ? until : undefined,
     });
     onClose();
   };
-  const statusLabels: [StatusChoice, string][] = [["auto", "Automatic"], ["vacant", "Available"], ["occupied", "Occupied"], ["unavailable", "Unavailable"]];
+  const statusLabels: [StatusChoice, string][] = [["auto", "Automatic"], ["temp", "Temporarily available"], ["occupied", "Occupied"], ["unavailable", "Unavailable"]];
   const togglePower = (p: Power) => setV({ ...v, power: v.power.includes(p) ? v.power.filter((x) => x !== p) : [...v.power, p].sort() as Power[] });
   return (
     <Modal title={slip ? `Slip ${slip.id}` : "New slip"} onClose={onClose}
@@ -231,16 +234,26 @@ function SlipEditor({ slip, dockId, autoLabel, onClose, onSave }: { slip: Slip |
       {slip && (
         <div className="form-section">
           <h3>Status</h3>
-          <div className="seg fill role-seg">
+          <div className="seg fill role-seg status-seg">
             {statusLabels.map(([k, l]) => <button key={k} className={status === k ? "on" : ""} onClick={() => setStatus(k)}>{l}</button>)}
           </div>
           <div className="small muted" style={{ margin: "8px 0 0" }}>
-            {status === "auto" ? `Follows the boat in the slip and reservations. Right now: ${autoLabel}.` : status === "unavailable" ? "Not offered for reservations until you change it back." : status === "vacant" ? "Shown as free and offered for reservations, even if a boat is assigned." : "Shown as taken and not offered for reservations."}
+            {status === "auto" ? `Follows the boat in the slip, reservations and float plans. Right now: ${autoLabel}.`
+              : status === "unavailable" ? "Not offered for reservations until you change it back."
+              : status === "temp" ? "The usual boat is away. The slip can be booked, and staff see a reminder to use discretion."
+              : "Shown as taken and not offered for reservations."}
           </div>
+          {status === "temp" && (
+            <div className="field" style={{ marginTop: 12 }}>
+              <label>Available until</label>
+              <input type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
+              <div className="hint">{until ? "Goes back to normal after this day." : "Leave empty to keep it until you change it."}</div>
+            </div>
+          )}
           {status !== "auto" && (
             <div className="field" style={{ marginTop: 12 }}>
               <label>Note</label>
-              <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={status === "unavailable" ? "Pedestal repair" : status === "vacant" ? "Owner away until June 1" : "Visiting boat, no reservation"} />
+              <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={status === "unavailable" ? "Pedestal repair" : status === "temp" ? "Owner away for the winter" : "Visiting boat, no reservation"} />
             </div>
           )}
         </div>
@@ -467,7 +480,7 @@ export function SettingsCustomerPage() {
       <div className="card card-pad">
         <QrPanel url={customerPageUrl(state.publicCode)} title={state.settings.name} subtitle="Need help or going out?" fileName={`${state.settings.name} QR code`} />
         <div className="qr-what">
-          <div><b>Report a problem</b>Arrives in Marina → Member Reports.</div>
+          <div><b>Report a problem</b>Arrives in Marina → Review.</div>
           <div><b>Going out on the water</b>Arrives in Marina → Float Plans.</div>
         </div>
       </div>

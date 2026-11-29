@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { AlertTriangle, Anchor, Maximize, Minus, Plus, Search, X } from "lucide-react";
+import { Anchor, Maximize, Minus, Plus, Search, X } from "lucide-react";
 import { useStore } from "../data/store";
 import {
   fullName, occupant, openTasksForSlip, slipStatus, STATUS_META, type SlipStatus,
@@ -17,6 +17,7 @@ const TILE_DARK_TEXT = "#1F2A24";
 const TILE: Record<SlipStatus, string> = {
   occupied: "#4A7FEF",
   vacant: "#6FD09A",
+  temp: "#F5D46E",
   maintenance: "#D9534F",
 };
 import { SlipActions, SlipBody, SlipHeader } from "../components/details/SlipDetails";
@@ -31,7 +32,7 @@ export default function MarinaMap() {
   const me = byId(state.staff, state.currentUserId);
   const [params, setParams] = useSearchParams();
   const selected = params.get("slip");
-  const [filter, setFilter] = useState<SlipStatus | "attention" | null>(null);
+  const [filter, setFilter] = useState<SlipStatus | null>(null);
   const [dockFocus, setDockFocus] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [qOpen, setQOpen] = useState(false);
@@ -56,7 +57,7 @@ export default function MarinaMap() {
   }, [state]);
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { vacant: 0, occupied: 0, maintenance: 0, attention: 0 };
+    const c: Record<string, number> = { vacant: 0, occupied: 0, temp: 0, maintenance: 0 };
     info.forEach((v) => { c[v.status]++; if (v.attention) c.attention++; });
     return c;
   }, [info]);
@@ -275,17 +276,16 @@ export default function MarinaMap() {
   const isDim = (g: SlipGeom) => {
     const i = info.get(g.slip.id)!;
     if (matches && !matches.some((m) => m.slipId === g.slip.id)) return true;
-    if (filter === "attention") return !i.attention;
     if (filter && i.status !== filter) return true;
     if (dockFocus && g.slip.dockId !== dockFocus) return true;
     return false;
   };
 
-  const legend: { key: SlipStatus | "attention"; label: string; color: string }[] = [
+  const legend: { key: SlipStatus; label: string; color: string }[] = [
     { key: "vacant", label: "Available", color: TILE.vacant },
     { key: "occupied", label: "Occupied", color: TILE.occupied },
+    { key: "temp", label: "Temporarily available", color: TILE.temp },
     { key: "maintenance", label: "Unavailable", color: TILE.maintenance },
-    { key: "attention", label: "Needs attention", color: "transparent" },
   ];
 
   return (
@@ -324,7 +324,7 @@ export default function MarinaMap() {
         <div className="map-legend">
           {legend.map((l) => (
             <button key={l.key} className={`pill ${filter === l.key ? "active" : ""}`} onClick={() => setFilter(filter === l.key ? null : l.key)}>
-              {l.key === "attention" ? <AlertTriangle size={13} color={filter === l.key ? "#fff" : "var(--status-lost)"} /> : <span className="pill-dot" style={{ background: l.color, borderRadius: 3 }} />}
+              <span className="pill-dot" style={{ background: l.color, borderRadius: 3 }} />
               {l.label}
               <span className="count">{counts[l.key]}</span>
             </button>
@@ -372,8 +372,8 @@ export default function MarinaMap() {
               const i = info.get(g.slip.id)!;
               const meta = STATUS_META[i.status];
               const sel = selected === g.slip.id;
-              const boat = i.occ?.boat;
-              const light = i.status === "vacant";
+              const boat = i.status === "temp" ? undefined : i.occ?.boat;
+              const light = i.status === "vacant" || i.status === "temp";
               const ink = light ? TILE_DARK_TEXT : "#fff";
               const ty = g.y + g.h / 2;
               const nameFits = showNames && !!boat;

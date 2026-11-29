@@ -4,7 +4,7 @@ import {
   Anchor, BarChart3, CalendarCheck, Check, ChevronDown, LayoutDashboard, LogOut, Menu, Plus, Search, Settings, Users,
 } from "lucide-react";
 import { useStore } from "../data/store";
-import { allFindings } from "../data/selectors";
+import { reviewCount } from "../pages/Review";
 import { today } from "../lib/date";
 import { Avatar, useClickOutside } from "./ui";
 import { signOut } from "../lib/auth";
@@ -36,8 +36,6 @@ export function Layout() {
   const t = today();
 
   const overdueFloat = state.floatPlans.filter((f) => f.status === "Out" && new Date(f.returnBy).getTime() < Date.now()).length;
-  const toReview = allFindings(state).filter((f) => f.state === "review").length;
-  const newReports = state.reports.filter((r) => r.status === "New").length;
   const myOpenTasks = state.tasks.filter((x) => x.status !== "Done" && x.due && x.due <= t).length;
 
   const modules: NavModule[] = [
@@ -46,10 +44,10 @@ export function Layout() {
       key: "marina", label: "Marina", icon: <Anchor />, to: "/marina/map",
       subs: [
         { to: "/marina/map", label: "Marina Map" },
-        { to: "/marina/dock-walks", label: "Dock Walks", badge: toReview },
+        { to: "/marina/dock-walks", label: "Dock Walks" },
+        { to: "/marina/review", label: "Review", badge: reviewCount(state) },
         { to: "/marina/float-plans", label: "Float Plans", badge: overdueFloat },
         { to: "/marina/tasks", label: "Tasks", badge: myOpenTasks, soft: true },
-        { to: "/marina/customer-reports", label: "Member Reports", badge: newReports },
       ],
     },
     {

@@ -1,14 +1,12 @@
 import { useState } from "react";
-import { AlertTriangle, CalendarCheck, CalendarPlus, ChevronRight, Info, ClipboardList, LogOut, MessageSquareWarning, Sailboat, User, Ban } from "lucide-react";
+import { AlertTriangle, CalendarCheck, CalendarPlus, ChevronRight, Info, ClipboardList, MessageSquareWarning, Sailboat, User, Ban } from "lucide-react";
 import { useStore } from "../../data/store";
-import {
-  byId, fullName, money, nextArrival, occupant, openTasksForSlip, reservationTotal, slipStatus, STATUS_META, walkEntryHasProblem,
-} from "../../data/selectors";
+import { byId, fullName, money, nextArrival, occupant, tempAvailability, openTasksForSlip, reservationTotal, slipStatus, STATUS_META, walkEntryHasProblem, resBoat, resGuest } from "../../data/selectors";
 import { fmtDate, fmtDay, relDay, today, relDayLc } from "../../lib/date";
 import { DField, LinkCard, Modal, Field } from "../ui";
 import { ContactButtons, History, NotesBox, useGo, type HistoryRow } from "./common";
 import { useUI } from "../Layout";
-import { CheckInButton } from "../../pages/Reservations";
+import { CheckInButton, CheckOutButton } from "../../pages/Reservations";
 import { isManager } from "../../lib/access";
 
 export function SlipHeader({ slipId }: { slipId: string }) {
@@ -30,11 +28,12 @@ export function SlipHeader({ slipId }: { slipId: string }) {
 }
 
 export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boolean }) {
-  const { state, update, checkOut, log } = useStore();
+  const { state, update, log } = useStore();
   const go = useGo(inDrawer);
   const slip = byId(state.slips, slipId);
   if (!slip) return null;
   const occ = occupant(state, slip.id);
+  const temp = tempAvailability(state, slip);
   const t = today();
   const upcoming = state.reservations
     .filter((r) => r.slipId === slip.id && (r.status === "Confirmed" || r.status === "Pending") && r.departure >= t)
@@ -54,7 +53,7 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
       return [{ at: w.completedAt!, text, who: byId(state.staff, w.staffId)?.name, color: walkEntryHasProblem(e) ? ("red" as const) : ("green" as const) }];
     }),
     ...state.tasks.filter((x) => x.slipId === slip.id && x.status === "Done" && x.completedAt).map((x) => ({ at: x.completedAt!, text: `Task done: ${x.title}`, color: "green" as const })),
-    ...state.reservations.filter((r) => r.slipId === slip.id && r.status === "Checked out").map((r) => ({ at: r.departure, text: `Guest stay: ${byId(state.boats, r.boatId)?.name} (${fmtDate(r.arrival)} – ${fmtDate(r.departure)})` })),
+    ...state.reservations.filter((r) => r.slipId === slip.id && r.status === "Checked out").map((r) => ({ at: r.departure, text: `Guest stay: ${resBoat(state, r)?.name} (${fmtDate(r.arrival)} – ${fmtDate(r.departure)})` })),
   ];
 
   return (
@@ -66,10 +65,19 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
           <button className="btn sm" onClick={() => { update("slips", slip.id, { maintenance: undefined }); log(`Made slip ${slip.id} available again`, { slipId: slip.id }); }}>Make available</button>
         </div>
       )}
-      {!slip.maintenance && slip.statusOverride && (
+      {temp && (
+        <div className="alert amber">
+          <Info />
+          <div className="grow"><b>Temporarily available{temp.until ? ` until ${fmtDay(temp.until)}` : ""}.</b> {temp.reason}</div>
+          {temp.manual && isManager(byId(state.staff, state.currentUserId)) && (
+            <button className="btn sm" onClick={() => { update("slips", slip.id, { statusOverride: undefined, statusNote: undefined, tempUntil: undefined }); log(`Slip ${slip.id} status back to automatic`, { slipId: slip.id }); }}>Undo</button>
+          )}
+        </div>
+      )}
+      {!slip.maintenance && slip.statusOverride === "occupied" && (
         <div className="alert blue">
           <Info />
-          <div className="grow"><b>Set to {slip.statusOverride === "occupied" ? "Occupied" : "Available"} by a manager.</b> {slip.statusNote}</div>
+          <div className="grow"><b>Set to Occupied by a manager.</b> {slip.statusNote}</div>
           {isManager(byId(state.staff, state.currentUserId)) && (
             <button className="btn sm" onClick={() => { update("slips", slip.id, { statusOverride: undefined, statusNote: undefined }); log(`Slip ${slip.id} status back to automatic`, { slipId: slip.id }); }}>Undo</button>
           )}
@@ -103,9 +111,9 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
         <h3>In this slip</h3>
         {occ ? (
           <>
-            <LinkCard icon={<Sailboat />} title={occ.boat.name} sub={`${occ.boat.make} · ${occ.boat.length} ft · ${occ.boat.beam} ft beam`} onClick={() => go({ type: "boat", id: occ.boat.id })} />
+            <LinkCard icon={<Sailboat />} title={occ.boat.name} sub={`${occ.boat.make} · ${occ.boat.length} ft · ${occ.boat.beam} ft beam`} onClick={occ.boat.id ? () => go({ type: "boat", id: occ.boat.id }) : undefined} />
             {occ.customer && (
-              <LinkCard icon={<User />} title={fullName(occ.customer)} sub={occ.reservation ? "Guest" : `Slip holder since ${new Date(occ.customer.since).getFullYear()}`} onClick={() => go({ type: "customer", id: occ.customer!.id })} />
+              <LinkCard icon={<User />} title={fullName(occ.customer)} sub={occ.reservation ? "Guest" : `Slip holder since ${new Date(occ.customer.since).getFullYear()}`} onClick={occ.customer.id ? () => go({ type: "customer", id: occ.customer!.id }) : undefined} />
             )}
             {occ.customer && <ContactButtons phone={occ.customer.phone} email={occ.customer.email} />}
             {occ.reservation && (
@@ -117,7 +125,7 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
                   onClick={() => go({ type: "reservation", id: occ.reservation!.id })}
                 />
                 {(
-                  <button className="btn primary block" onClick={() => checkOut(occ.reservation!.id)}><LogOut />Check out {occ.boat.name}</button>
+                  <CheckOutButton r={occ.reservation!} block label={`Check out ${occ.boat.name}`} />
                 )}
               </div>
             )}
@@ -131,8 +139,8 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
         <div className="d-section">
           <h3>Coming up</h3>
           {upcoming.map((r, i) => {
-            const b = byId(state.boats, r.boatId);
-            const c = byId(state.customers, r.customerId);
+            const b = resBoat(state, r);
+            const c = resGuest(state, r);
             return (
               <div key={r.id}>
                 <LinkCard
@@ -162,7 +170,7 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
 
       {reports.length > 0 && (
         <div className="d-section">
-          <h3>Member reports</h3>
+          <h3>Member requests</h3>
           {reports.map((r) => (
             <LinkCard key={r.id} icon={<MessageSquareWarning />} title={`${r.category} · ${r.reporterName}`} sub={r.message} onClick={() => go({ type: "report", id: r.id })} />
           ))}
@@ -193,7 +201,7 @@ export function SlipActions({ slipId }: { slipId: string }) {
   const arriving = nextArrival(state, slip.id, 0);
   return (
     <>
-      {!occ && !slip.maintenance && (
+      {(!occ || slipStatus(state, slip) === "temp") && !slip.maintenance && (
         <button className="btn primary" onClick={() => ui.newReservation({ slipId: slip.id })}><CalendarPlus />Reserve</button>
       )}
       <button className="btn" onClick={() => ui.newTask({ slipId: slip.id })}><ClipboardList />Add task</button>

@@ -194,11 +194,14 @@ export function buildSeed(): State {
   });
 
   let rc = 1040;
+  // Visiting guests are not members: their details live on the reservation only.
   const res = (b: Boat, slipId: string | null, arr: number, dep: number, status: Reservation["status"], eta = "14:00", notes = ""): Reservation => ({
     id: `r${rc}`,
     code: `GT-${rc++}`,
-    customerId: b.ownerId,
-    boatId: b.id,
+    customerId: "",
+    boatId: "",
+    guest: (() => { const c = customers.find((x) => x.id === b.ownerId)!; return { firstName: c.firstName, lastName: c.lastName, phone: c.phone, email: c.email }; })(),
+    boatInfo: { name: b.name, make: b.make, length: b.length, beam: b.beam, draft: b.draft, power: b.power },
     slipId,
     arrival: addDays(T, arr),
     departure: addDays(T, dep),
@@ -352,8 +355,8 @@ export function buildSeed(): State {
     },
     docks,
     slips,
-    customers,
-    boats,
+    customers: customers.filter((c) => c.kind === "tenant"),
+    boats: boats.filter((b) => !tb.includes(b)),
     reservations,
     tasks,
     reports,

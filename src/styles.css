@@ -573,7 +573,7 @@ tbody td { padding: 16px 22px; vertical-align: middle; font-size: 13.5px; }
 .walk-list { display: flex; flex-direction: column; gap: 12px; }
 .walk-card { background: var(--surface); border: 1.5px solid var(--border); border-radius: 22px; padding: 16px; transition: border-color .15s, background .15s; scroll-margin-top: 160px; }
 .walk-card.done.occupied { border-color: #B6D3FB; background: #F7FAFF; }
-.walk-card.done.vacant { border-color: #B5E9D5; background: #F6FDFA; }
+.walk-card.done.vacant { border-color: #D3D8DF; background: #F6F7F9; }
 .walk-card.problem { border-color: #F3B5B4 !important; background: #FFF8F8 !important; }
 .wc-top { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
 .wc-slip { font-size: 22px; font-weight: 800; letter-spacing: -.3px; min-width: 64px; }
@@ -589,9 +589,9 @@ tbody td { padding: 16px 22px; vertical-align: middle; font-size: 13.5px; }
 }
 .wc-btn svg { width: 21px; height: 21px; }
 .wc-btn.occ { border-color: #9CC3FA; color: #1D6FE0; }
-.wc-btn.vac { border-color: #94E0C5; color: #12936F; }
+.wc-btn.vac { border-color: #C9CFD8; color: #4B5563; }
 .wc-btn.occ.on { background: var(--slip-occupied); border-color: var(--slip-occupied); color: #fff; box-shadow: 0 6px 18px rgba(47, 134, 246, .32); }
-.wc-btn.vac.on { background: var(--slip-vacant); border-color: var(--slip-vacant); color: #fff; box-shadow: 0 6px 18px rgba(52, 199, 154, .32); }
+.wc-btn.vac.on { background: #5B6573; border-color: #5B6573; color: #fff; box-shadow: 0 6px 18px rgba(55, 65, 81, .28); }
 .wc-btn.off { opacity: .4; }
 .wc-btn:active { transform: scale(.98); }
 .wc-extra { margin-top: 12px; }
@@ -872,3 +872,9 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
 .show-sm { display: none; }
 @media (max-width: 720px) { .show-sm { display: block; } }
 @media (max-width: 720px) { .table-scroll td .nowrap { white-space: normal; } }
+.review-kind { font-weight: 600; color: var(--ink); }
+:root { --slip-temp: #F5C33B; }
+.slip-temp { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #946C00; }
+.slip-temp .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--slip-temp); }
+.seg.status-seg button { font-size: 12.5px; }
+@media (min-width: 721px) { .seg.status-seg { display: grid; grid-template-columns: 1fr 1.6fr 1fr 1fr; } }

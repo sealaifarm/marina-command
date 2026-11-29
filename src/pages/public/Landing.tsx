@@ -12,7 +12,7 @@ const FEATURES = [
   { icon: <CalendarCheck />, title: "Reservations", text: "Book a slip in a few taps. Marina Command suggests the best fit for the boat and the dates." },
   { icon: <Anchor />, title: "Arrivals and departures", text: "Today's comings and goings in one list. Check boats in and out with a single button." },
   { icon: <ClipboardCheck />, title: "Dock walks", text: "Walk the docks with your phone and mark each slip as you go. Problems turn into tasks on the spot." },
-  { icon: <Wrench />, title: "Tasks and member reports", text: "Give work to your team, track what's done, and answer boaters' reports before they become complaints." },
+  { icon: <Wrench />, title: "Tasks and member requests", text: "Give work to your team, track what's done, and answer boaters' reports before they become complaints." },
   { icon: <Users />, title: "Members, boats and leads", text: "Every boater, boat, contract and conversation in one place, including the people waiting for a slip." },
   { icon: <BarChart3 />, title: "Reports", text: "Occupancy, revenue and arrivals at a glance, ready to share with owners and managers." },
   { icon: <Smartphone />, title: "Works on any device", text: "Office computer, tablet in the dock house or phone on the pier. Nothing to install." },
@@ -37,7 +37,7 @@ const PLANS = [
   },
   {
     name: "Marina", monthly: 299, blurb: "For busy marinas with a full team.", slips: "Up to 300 slips", popular: true,
-    items: ["Everything in Harbor", "Dock walks and tasks", "Member reports and leads", "Unlimited staff accounts", "Reports and exports", "Phone support"],
+    items: ["Everything in Harbor", "Dock walks and tasks", "Member requests and leads", "Unlimited staff accounts", "Reports and exports", "Phone support"],
   },
   {
     name: "Fleet", monthly: null, blurb: "For groups running several marinas.", slips: "Unlimited slips",

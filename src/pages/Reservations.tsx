@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { CalendarCheck, LogIn, LogOut, Search } from "lucide-react";
 import { useStore } from "../data/store";
 import type { Reservation } from "../data/types";
-import { byId, fullName, slipFreeFor } from "../data/selectors";
+import { byId, fullName, slipFreeFor, resBoat, resGuest } from "../data/selectors";
 import { fmtDay, fmtTime, today } from "../lib/date";
 import { Confirm, Empty, PageHead, SlipChip } from "../components/ui";
 import { SlipPicker } from "../components/SlipPicker";
@@ -11,7 +11,7 @@ import { SlipPicker } from "../components/SlipPicker";
 export function AssignSlipButton({ r, small }: { r: Reservation; small?: boolean }) {
   const { state, assignSlip, toast } = useStore();
   const [open, setOpen] = useState(false);
-  const boat = byId(state.boats, r.boatId);
+  const boat = resBoat(state, r);
   if (!boat) return null;
   return (
     <>
@@ -32,8 +32,8 @@ export function AssignSlipButton({ r, small }: { r: Reservation; small?: boolean
 export function CheckInButton({ r, small }: { r: Reservation; small?: boolean }) {
   const { state, assignSlip, checkIn } = useStore();
   const [choosing, setChoosing] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const boat = byId(state.boats, r.boatId);
+  const [confirming, setConfirming] = useState<"early" | "now" | null>(null);
+  const boat = resBoat(state, r);
   const t = today();
   const from = r.arrival < t ? r.arrival : t;
   const slip = byId(state.slips, r.slipId);
@@ -41,16 +41,25 @@ export function CheckInButton({ r, small }: { r: Reservation; small?: boolean })
   const go = () => (slipReady ? checkIn(r.id) : setChoosing(true));
   return (
     <>
-      <button className={`btn ${small ? "sm" : ""} primary`} onClick={(e) => { e.stopPropagation(); if (r.arrival > t) setConfirming(true); else go(); }}>
+      <button className={`btn ${small ? "sm" : ""} primary`} onClick={(e) => { e.stopPropagation(); if (r.arrival > t) setConfirming("early"); else if (slipReady) setConfirming("now"); else setChoosing(true); }}>
         <LogIn />Check in
       </button>
-      {confirming && (
+      {confirming === "early" && (
         <Confirm
           title="Check in early?"
           text={<><b>{boat?.name}</b> is booked to arrive {fmtDay(r.arrival)}. Check in today instead?</>}
           confirmLabel="Check in today"
-          onClose={() => setConfirming(false)}
+          onClose={() => setConfirming(null)}
           onConfirm={go}
+        />
+      )}
+      {confirming === "now" && (
+        <Confirm
+          title={`Check in ${boat?.name ?? "this boat"}?`}
+          text={<>They'll be checked in to slip <b>{r.slipId}</b>.</>}
+          confirmLabel="Check in"
+          onClose={() => setConfirming(null)}
+          onConfirm={() => checkIn(r.id)}
         />
       )}
       {choosing && boat && (
@@ -70,12 +79,34 @@ export function CheckInButton({ r, small }: { r: Reservation; small?: boolean })
   );
 }
 
+/** Check a guest out, after confirming. Frees the slip. */
+export function CheckOutButton({ r, small, block, label }: { r: Reservation; small?: boolean; block?: boolean; label?: string }) {
+  const { state, checkOut } = useStore();
+  const [confirming, setConfirming] = useState(false);
+  const boat = resBoat(state, r);
+  const early = r.departure > today();
+  return (
+    <>
+      <button className={`btn ${small ? "sm" : ""} ${block ? "block" : ""} primary`} onClick={(e) => { e.stopPropagation(); setConfirming(true); }}><LogOut />{label ?? "Check out"}</button>
+      {confirming && (
+        <Confirm
+          title={`Check out ${boat?.name ?? "this boat"}?`}
+          text={early ? <>They're booked until {fmtDay(r.departure)}. Checking out now ends the stay today{r.slipId ? <> and frees slip <b>{r.slipId}</b></> : null}.</> : <>{r.slipId ? <>Slip <b>{r.slipId}</b> will be free.</> : "Their stay will end."}</>}
+          confirmLabel="Check out"
+          onClose={() => setConfirming(false)}
+          onConfirm={() => checkOut(r.id)}
+        />
+      )}
+    </>
+  );
+}
+
 type View = "upcoming" | "staying" | "noslip" | "past" | "cancelled" | "all";
 
 const VIEWS: [View, string][] = [["upcoming", "Upcoming"], ["staying", "Staying now"], ["noslip", "Needs a slip"], ["past", "Past"], ["cancelled", "Cancelled"], ["all", "All"]];
 
 export function ReservationsPage() {
-  const { state, open, checkOut } = useStore();
+  const { state, open } = useStore();
   const [params, setParams] = useSearchParams();
   const raw = params.get("view");
   const view: View = VIEWS.some(([k]) => k === raw) ? (raw as View) : raw === "here" ? "staying" : "upcoming";
@@ -96,7 +127,7 @@ export function ReservationsPage() {
     const s = q.toLowerCase().trim();
     const list = state.reservations.filter(tests[view]).filter((r) => {
       if (!s) return true;
-      return `${byId(state.boats, r.boatId)?.name} ${fullName(byId(state.customers, r.customerId))} ${r.slipId ?? ""}`.toLowerCase().includes(s);
+      return `${resBoat(state, r)?.name} ${fullName(resGuest(state, r))} ${r.slipId ?? ""}`.toLowerCase().includes(s);
     });
     if (view === "staying") return list.sort((a, b) => a.departure.localeCompare(b.departure));
     if (view === "past" || view === "cancelled" || view === "all") return list.sort((a, b) => b.arrival.localeCompare(a.arrival));
@@ -125,15 +156,15 @@ export function ReservationsPage() {
             <thead><tr><th>Boat</th><th className="hide-sm">Member</th><th>Dates</th><th>Slip</th><th className="hide-sm" /></tr></thead>
             <tbody>
               {rows.map((r) => {
-                const b = byId(state.boats, r.boatId);
-                const c = byId(state.customers, r.customerId);
+                const b = resBoat(state, r);
+                const c = resGuest(state, r);
                 const lateIn = active(r) && r.arrival < t;
                 const lateOut = r.status === "Checked in" && r.departure < t;
                 const showEta = active(r) && !!r.eta;
                 const action = active(r)
                   ? <CheckInButton r={r} small />
                   : r.status === "Checked in"
-                    ? <button className="btn sm primary" onClick={() => checkOut(r.id)}><LogOut />Check out</button>
+                    ? <CheckOutButton r={r} small />
                     : null;
                 return (
                   <tr key={r.id} onClick={() => open({ type: "reservation", id: r.id })}>

@@ -4,7 +4,8 @@ import { Layout } from "./components/Layout";
 import Dashboard from "./pages/Dashboard";
 import MarinaMap from "./pages/MarinaMap";
 import { DockWalkRun, DockWalksPage } from "./pages/DockWalks";
-import { CustomerReportsPage, TasksPage } from "./pages/MarinaWork";
+import { TasksPage } from "./pages/MarinaWork";
+import ReviewPage from "./pages/Review";
 import { BoatsPage, ContactsPage, CustomersPage, LeadsPage } from "./pages/People";
 import { ReservationsPage } from "./pages/Reservations";
 import ReportsPage from "./pages/Reports";
@@ -35,10 +36,11 @@ export default function App() {
             <Route path="marina/map" element={<MarinaMap />} />
             <Route path="marina/dock-walks" element={<DockWalksPage />} />
             <Route path="marina/dock-walks/:walkId" element={<DockWalkRun />} />
-            <Route path="marina/observations" element={<Navigate to="/marina/dock-walks?tab=findings" replace />} />
+            <Route path="marina/observations" element={<Navigate to="/marina/review?type=findings" replace />} />
             <Route path="marina/float-plans" element={<FloatPlansPage />} />
             <Route path="marina/tasks" element={<TasksPage />} />
-            <Route path="marina/customer-reports" element={<CustomerReportsPage />} />
+            <Route path="marina/review" element={<ReviewPage />} />
+            <Route path="marina/customer-reports" element={<Navigate to="/marina/review?type=requests" replace />} />
             <Route path="customers" element={<CustomersPage />} />
             <Route path="customers/boats" element={<BoatsPage />} />
             <Route path="customers/leads" element={<LeadsPage />} />

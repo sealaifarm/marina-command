@@ -1,17 +1,17 @@
 import { useState } from "react";
 import {
-  AlertTriangle, CalendarCheck, CalendarPlus, Check, ClipboardList, Footprints, LogOut, MapPin, Pencil, QrCode, Sailboat, Trash2, User, UserPlus, X,
+  AlertTriangle, CalendarCheck, CalendarPlus, Check, ClipboardList, Footprints, MapPin, Pencil, QrCode, Sailboat, Trash2, User, UserPlus, X,
 } from "lucide-react";
 import { useStore, uid } from "../../data/store";
 import type { Boat, Customer, LeadStatus, Priority, TaskStatus } from "../../data/types";
-import { byId, fullName, occupant } from "../../data/selectors";
+import { byId, fullName, occupant, resBoat, resGuest } from "../../data/selectors";
 import { fmtDate, fmtDay, fmtTime, nowISO, relDay, timeAgo, today, timeAgoLc } from "../../lib/date";
 import { evaluateSlip } from "../../lib/recommend";
 import { Confirm, DField, Modal, LeadPill, LinkCard, PriorityPill, ReportPill, SlipChip, TaskPill } from "../ui";
 import { ContactButtons, History, NotesBox, useGo } from "./common";
 import { EditModal, type FieldDef } from "../EditModal";
 import { SlipPicker } from "../SlipPicker";
-import { CheckInButton } from "../../pages/Reservations";
+import { CheckInButton, CheckOutButton } from "../../pages/Reservations";
 import { useUI } from "../Layout";
 import { customerPageUrl, QrPanel } from "../QrCode";
 
@@ -239,7 +239,7 @@ export function BoatActions({ id }: { id: string }) {
 export function ReservationHeader({ id }: { id: string }) {
   const { state } = useStore();
   const r = byId(state.reservations, id)!;
-  const b = byId(state.boats, r.boatId);
+  const b = resBoat(state, r);
   return (
     <>
       <div className="eyebrow">Reservation</div>
@@ -257,8 +257,8 @@ export function ReservationBody({ id }: { id: string }) {
   const [picking, setPicking] = useState(false);
   const r = byId(state.reservations, id);
   if (!r) return null;
-  const b = byId(state.boats, r.boatId);
-  const c = byId(state.customers, r.customerId);
+  const b = resBoat(state, r);
+  const c = resGuest(state, r);
   const active = r.status === "Pending" || r.status === "Confirmed";
   return (
     <>
@@ -280,8 +280,8 @@ export function ReservationBody({ id }: { id: string }) {
       </div>
       <div className="d-section">
         <h3>Member & boat</h3>
-        {c && <LinkCard icon={<User />} title={fullName(c)} sub={`${c.phone} · ${c.email}`} onClick={() => go({ type: "customer", id: c.id })} />}
-        {b && <LinkCard icon={<Sailboat />} title={b.name} sub={`${b.make} · ${b.length} ft LOA · ${b.beam} ft beam · ${b.draft} ft draft · ${b.power}`} onClick={() => go({ type: "boat", id: b.id })} />}
+        {c && <LinkCard icon={<User />} title={fullName(c)} sub={[c.phone, c.email].filter(Boolean).join(" · ") || (c.id ? "Member" : "Guest")} onClick={c.id ? () => go({ type: "customer", id: c.id }) : undefined} />}
+        {b && <LinkCard icon={<Sailboat />} title={b.name} sub={`${b.make ? `${b.make} · ` : ""}${b.length} ft LOA · ${b.beam} ft beam · ${b.draft} ft draft · ${b.power}`} onClick={b.id ? () => go({ type: "boat", id: b.id }) : undefined} />}
         {c && <ContactButtons phone={c.phone} email={c.email} />}
       </div>
       <div className="d-section">
@@ -304,16 +304,16 @@ export function ReservationBody({ id }: { id: string }) {
 }
 
 export function ReservationActions({ id }: { id: string }) {
-  const { state, update, checkOut, log } = useStore();
+  const { state, update, log } = useStore();
   const ui = useUI();
   const [cancel, setCancel] = useState(false);
   const r = byId(state.reservations, id);
   if (!r) return null;
-  const b = byId(state.boats, r.boatId);
+  const b = resBoat(state, r);
   return (
     <>
       {(r.status === "Confirmed" || r.status === "Pending") && <CheckInButton r={r} />}
-      {r.status === "Checked in" && <button className="btn primary" onClick={() => checkOut(r.id)}><LogOut />Check out</button>}
+      {r.status === "Checked in" && <CheckOutButton r={r} />}
       {(r.status === "Pending" || r.status === "Confirmed" || r.status === "Checked in") && (
         <button className="btn" onClick={() => ui.newReservation({ editId: r.id })}><Pencil />Change dates</button>
       )}
@@ -399,7 +399,7 @@ export function TaskBody({ id }: { id: string }) {
       {occ && (
         <div className="d-section">
           <h3>Boat in this slip</h3>
-          <LinkCard icon={<Sailboat />} title={occ.boat.name} sub={fullName(occ.customer)} onClick={() => go({ type: "boat", id: occ.boat.id })} />
+          <LinkCard icon={<Sailboat />} title={occ.boat.name} sub={fullName(occ.customer)} onClick={occ.boat.id ? () => go({ type: "boat", id: occ.boat.id }) : undefined} />
         </div>
       )}
       <div className="d-section">

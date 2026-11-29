@@ -1,14 +1,13 @@
 import { useMemo, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   AlertTriangle, ArrowLeft, Check, ChevronRight, CircleSlash, Clock, Flag, Footprints, Sailboat, Trash2,
 } from "lucide-react";
 import { useStore, ISSUE_KINDS } from "../data/store";
 import type { DockWalk, WalkEntry } from "../data/types";
-import { allFindings, byId, fullName, walkEntryHasProblem } from "../data/selectors";
+import { byId, fullName, walkEntryHasProblem, resBoat } from "../data/selectors";
 import { daysBetween, fmtDateTime, today, relDayLc, timeAgoLc } from "../lib/date";
 import { Confirm, Empty, Modal, PageHead } from "../components/ui";
-import { Findings } from "./Findings";
 
 /* ================= OVERVIEW ================= */
 export function DockWalksPage() {
@@ -19,23 +18,10 @@ export function DockWalksPage() {
   const done = state.walks.filter((w) => w.completedAt).sort((a, b) => b.completedAt!.localeCompare(a.completedAt!));
 
   const begin = (dockId: string) => nav(`/marina/dock-walks/${startWalk(dockId)}`);
-  const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "findings" ? "findings" : "walks";
-  const toReview = allFindings(state).filter((f) => f.state === "review").length;
-  const setTab = (t: "walks" | "findings") => setParams(t === "findings" ? { tab: "findings" } : {}, { replace: true });
 
   return (
     <>
-      <PageHead title="Dock Walks" sub={tab === "walks" ? "Pick a dock and check each slip as you walk it." : "What staff noticed on their walks. Turn anything that needs work into a task."} />
-      <div className="seg page-tabs">
-        <button className={tab === "walks" ? "on" : ""} onClick={() => setTab("walks")}>Walks</button>
-        <button className={tab === "findings" ? "on" : ""} onClick={() => setTab("findings")}>
-          Findings{toReview > 0 && <span className="obs-count">{toReview}</span>}
-        </button>
-      </div>
-
-      {tab === "findings" ? <Findings /> : (
-      <>
+      <PageHead title="Dock Walks" sub="Pick a dock and check each slip as you walk it." />
 
       {inProgress.map((w) => {
         const n = w.entries.filter((e) => e.occupancy).length;
@@ -78,8 +64,6 @@ export function DockWalksPage() {
         })}
       </div>
 
-      </>
-      )}
     </>
   );
 }
@@ -112,7 +96,15 @@ function ActiveWalk({ walk }: { walk: DockWalk }) {
   const goNext = (afterSlip: string) => {
     const idx = walk.entries.findIndex((e) => e.slipId === afterSlip);
     const next = walk.entries.slice(idx + 1).find((e) => !e.occupancy) ?? walk.entries.find((e) => !e.occupancy && e.slipId !== afterSlip);
-    if (next) setTimeout(() => refs.current.get(next.slipId)?.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
+    if (!next) return;
+    // Bring the whole next card into view, just below the sticky header, with some breathing room
+    setTimeout(() => {
+      const el = refs.current.get(next.slipId);
+      if (!el) return;
+      const header = document.querySelector(".walk-progress")?.getBoundingClientRect().bottom ?? 140;
+      const top = el.getBoundingClientRect().top + window.scrollY - header - 20;
+      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    }, 150);
   };
 
   const finish = () => {
@@ -200,7 +192,8 @@ function describeFinding(e: WalkEntry, boats: { id: string; name: string }[]) {
 function WalkCard({ entry: e, onChange, refCb }: { entry: WalkEntry; onChange: (p: Partial<WalkEntry>) => void; refCb: (el: HTMLDivElement | null) => void }) {
   const { state } = useStore();
   const [flagOpen, setFlagOpen] = useState(e.issues.length > 0 || !!e.note);
-  const expected = byId(state.boats, e.expectedBoatId);
+  const guestStay = e.expectedBoatId?.startsWith("guest:") ? byId(state.reservations, e.expectedBoatId.slice(6)) : undefined;
+  const expected = byId(state.boats, e.expectedBoatId) ?? (guestStay ? resBoat(state, guestStay) : undefined);
   const guestRes = useMemo(() => state.reservations.find((r) => r.slipId === e.slipId && r.status === "Checked in"), [state.reservations, e.slipId]);
   const owner = expected ? byId(state.customers, expected.ownerId) : undefined;
   const done = !!e.occupancy;

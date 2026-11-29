@@ -70,9 +70,11 @@ export function BoatsPage() {
   const { state, open } = useStore();
   const [f, setF] = useState<"all" | "home" | "visiting" | "away">("all");
   const [q, setQ] = useState("");
-  const visiting = new Map(state.reservations.filter((r) => r.status === "Checked in").map((r) => [r.boatId, r.slipId]));
+  const visiting = new Map(state.reservations.filter((r) => r.status === "Checked in" && r.boatId).map((r) => [r.boatId, r.slipId]));
   const cat = (b: Boat) => (b.slipId ? "home" : visiting.has(b.id) ? "visiting" : "away");
-  const rows = state.boats
+  const memberIds = new Set(state.customers.filter((c) => c.kind === "tenant").map((c) => c.id));
+  const memberBoats = state.boats.filter((b) => memberIds.has(b.ownerId));
+  const rows = memberBoats
     .filter((b) => f === "all" || cat(b) === f)
     .filter((b) => {
       const s = q.toLowerCase().trim();
@@ -80,13 +82,13 @@ export function BoatsPage() {
       return `${b.name} ${b.make} ${b.registration} ${fullName(byId(state.customers, b.ownerId))} ${b.slipId ?? ""}`.toLowerCase().includes(s);
     })
     .sort((a, b) => a.name.localeCompare(b.name));
-  const labels = [["all", "All"], ["home", "In their slip"], ["visiting", "Visiting"], ["away", "Not at the marina"]] as const;
+  const labels = [["all", "All"], ["home", "In their slip"], ["away", "No slip"]] as const;
 
   return (
     <>
-      <PageHead title="Boats" sub="Every boat, its owner and where it is." />
+      <PageHead title="Boats" sub="Members' boats and where they are." />
       <div className="filters">
-        {labels.map(([k, l]) => <button key={k} className={`pill ${f === k ? "active" : ""}`} onClick={() => setF(k)}>{l} <span className="count">{k === "all" ? state.boats.length : state.boats.filter((b) => cat(b) === k).length}</span></button>)}
+        {labels.map(([k, l]) => <button key={k} className={`pill ${f === k ? "active" : ""}`} onClick={() => setF(k)}>{l} <span className="count">{k === "all" ? memberBoats.length : memberBoats.filter((b) => cat(b) === k).length}</span></button>)}
         <span className="spacer" />
         <SearchBox value={q} onChange={setQ} placeholder="Boat, owner, registration" />
       </div>

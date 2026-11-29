@@ -1,5 +1,5 @@
 import { useStore } from "../data/store";
-import { byId, money, reservationTotal, slipStatus } from "../data/selectors";
+import { money, reservationTotal, slipStatus, resBoat } from "../data/selectors";
 import { addDays, daysBetween, nights, parseISO, today } from "../lib/date";
 import { PageHead } from "../components/ui";
 
@@ -35,7 +35,7 @@ export default function ReportsPage() {
     const e = r.departure < nextMonth ? r.departure : nextMonth;
     const n = Math.max(0, daysBetween(s, e));
     guestNights += n;
-    revenue += n * r.rate * (byId(state.boats, r.boatId)?.length ?? 0);
+    revenue += n * r.rate * (resBoat(state, r)?.length ?? 0);
   }
   const stays = valid.map((r) => nights(r.arrival, r.departure));
   const avgStay = stays.length ? stays.reduce((a, b) => a + b, 0) / stays.length : 0;
@@ -59,7 +59,7 @@ export default function ReportsPage() {
 
   const done30 = state.tasks.filter((x) => x.status === "Done" && x.completedAt && daysBetween(x.completedAt.slice(0, 10), t) <= 30);
   const avgClose = done30.length ? done30.reduce((a, x) => a + Math.max(0, (new Date(x.completedAt!).getTime() - new Date(x.createdAt).getTime()) / 86400000), 0) / done30.length : 0;
-  const upcomingRevenue = valid.filter((r) => r.status === "Confirmed" || r.status === "Pending").reduce((a, r) => a + reservationTotal(r, byId(state.boats, r.boatId)), 0);
+  const upcomingRevenue = valid.filter((r) => r.status === "Confirmed" || r.status === "Pending").reduce((a, r) => a + reservationTotal(r, resBoat(state, r)), 0);
 
   return (
     <>
@@ -100,7 +100,7 @@ export default function ReportsPage() {
           </div>
         </div>
         <div className="card card-pad">
-          <h2 className="report-h">Member reports by topic</h2>
+          <h2 className="report-h">Member requests by topic</h2>
           <HBars rows={catRows} />
         </div>
       </div>

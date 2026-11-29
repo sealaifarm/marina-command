@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ActivityItem, DockWalk, EntityRef, IssueKind, Reservation, State, Task, WalkEntry } from "./types";
 import { buildSeed } from "./seed";
 import { nowISO, today } from "../lib/date";
-import { byId, residentBoat, sortPlaces } from "./selectors";
+import { byId, resBoat, residentBoat, sortPlaces } from "./selectors";
 import { RECORD_KINDS, reloadStaff, saveMember, saveRecords, saveSettings, subscribeMarina, type RecordKind } from "./cloud";
 
 const KEY = "marina-command:v1";
@@ -190,7 +190,7 @@ export function StoreProvider({ children, initial, marinaId }: { children: React
   const checkIn = useCallback((resId: string) => {
     const r = byId(stateRef.current.reservations, resId);
     if (!r) return;
-    const boat = byId(stateRef.current.boats, r.boatId);
+    const boat = resBoat(stateRef.current, r);
     update("reservations", resId, { status: "Checked in", arrival: r.arrival > today() ? today() : r.arrival });
     log(`Checked in ${boat?.name ?? "boat"}`, resRefs(r));
     toast(`${boat?.name ?? "Boat"} checked in${r.slipId ? ` to ${r.slipId}` : ""}`);
@@ -199,7 +199,7 @@ export function StoreProvider({ children, initial, marinaId }: { children: React
   const checkOut = useCallback((resId: string) => {
     const r = byId(stateRef.current.reservations, resId);
     if (!r) return;
-    const boat = byId(stateRef.current.boats, r.boatId);
+    const boat = resBoat(stateRef.current, r);
     update("reservations", resId, { status: "Checked out", departure: today() < r.departure ? today() : r.departure });
     log(`Checked out ${boat?.name ?? "boat"}`, resRefs(r));
     toast(`${boat?.name ?? "Boat"} checked out${r.slipId ? `. ${r.slipId} is now free` : ""}`);
@@ -208,7 +208,7 @@ export function StoreProvider({ children, initial, marinaId }: { children: React
   const assignSlip = useCallback((resId: string, slipId: string | null) => {
     const r = byId(stateRef.current.reservations, resId);
     if (!r) return;
-    const boat = byId(stateRef.current.boats, r.boatId);
+    const boat = resBoat(stateRef.current, r);
     update("reservations", resId, { slipId });
     log(slipId ? `Assigned ${boat?.name ?? "boat"} to slip ${slipId}` : `Removed slip from ${boat?.name ?? "reservation"}`, { ...resRefs(r), slipId: slipId ?? r.slipId });
   }, [update, log]);
@@ -243,7 +243,7 @@ export function StoreProvider({ children, initial, marinaId }: { children: React
       .filter((sl) => sl.dockId === dockId)
       .map((sl) => {
         const guest = s.reservations.find((r) => r.slipId === sl.id && r.status === "Checked in");
-        const expected = guest?.boatId ?? residentBoat(s, sl.id)?.id ?? null;
+        const expected = guest ? guest.boatId || `guest:${guest.id}` : residentBoat(s, sl.id)?.id ?? null;
         return { slipId: sl.id, occupancy: null, match: null, otherBoat: "", issues: [], note: "", expectedBoatId: expected };
       });
     const walk: DockWalk = { id, dockId, staffId: s.currentUserId, startedAt: nowISO(), completedAt: null, entries };

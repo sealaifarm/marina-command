@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
-import { Check, ClipboardList, MessageSquareWarning, Plus } from "lucide-react";
+import { Check, ClipboardList, Plus } from "lucide-react";
 import { useStore, uid } from "../data/store";
 import type { CustomerReport, Task } from "../data/types";
 import { byId, fullName, occupant } from "../data/selectors";
 import { nowISO, relDay, timeAgo, today } from "../lib/date";
-import { Avatar, Empty, Field, Modal, PageHead, Pill, PriorityPill, ReportPill, SlipChip, TaskPill } from "../components/ui";
+import { Avatar, Empty, Field, Modal, PageHead, Pill, PriorityPill, SlipChip, TaskPill } from "../components/ui";
 import { useUI } from "../components/Layout";
 
 /* ================= TASKS ================= */
@@ -66,7 +66,7 @@ export function TasksPage() {
                       <div className="cell-main">{x.title}</div>
                       <div className="row" style={{ gap: 6, marginTop: 3, flexWrap: "wrap" }}>
                         <PriorityPill p={x.priority} />
-                        {x.reportId && <span className="cell-sub">From a member report</span>}
+                        {x.reportId && <span className="cell-sub">From a member request</span>}
                         {x.walkId && <span className="cell-sub">From a dock walk</span>}
                       </div>
                     </td>
@@ -89,63 +89,7 @@ export function TasksPage() {
   );
 }
 
-/* ================= CUSTOMER REPORTS ================= */
-type RF = "open" | "New" | "Reviewed" | "Task created" | "Resolved" | "all";
-
-export function CustomerReportsPage() {
-  const { state, open } = useStore();
-  const ui = useUI();
-  const [f, setF] = useState<RF>("open");
-  const [logOpen, setLogOpen] = useState(false);
-  const test = (r: CustomerReport) => (f === "all" ? true : f === "open" ? r.status !== "Resolved" : r.status === f);
-  const rows = state.reports.filter(test).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const labels: [RF, string][] = [["open", "Open"], ["New", "New"], ["Reviewed", "Reviewed"], ["Task created", "Task created"], ["Resolved", "Resolved"], ["all", "All"]];
-
-  return (
-    <>
-      <PageHead title="Member Reports" sub="Problems members tell you about. Turn them into tasks when work is needed." actions={<button className="btn primary" onClick={() => setLogOpen(true)}><Plus />Log a report</button>} />
-      <div className="filters">
-        {labels.map(([k, l]) => (
-          <button key={k} className={`pill ${f === k ? "active" : ""}`} onClick={() => setF(k)}>
-            {k === "New" && <span className="pill-dot" style={{ background: "var(--status-new)" }} />}
-            {l} <span className="count">{state.reports.filter((r) => (k === "all" ? true : k === "open" ? r.status !== "Resolved" : r.status === k)).length}</span>
-          </button>
-        ))}
-      </div>
-      <div className="report-list">
-        {rows.map((r) => {
-          const task = byId(state.tasks, r.taskId);
-          return (
-            <div key={r.id} className={`card report-card ${r.status === "New" ? "new" : ""}`} onClick={() => open({ type: "report", id: r.id })}>
-              <div className="rc-head">
-                <Avatar name={r.reporterName} />
-                <div className="grow">
-                  <div className="strong">{r.reporterName}</div>
-                  <div className="small muted">{timeAgo(r.createdAt)} · {r.category}</div>
-                </div>
-                <ReportPill s={r.status} />
-              </div>
-              <div className="rc-msg">“{r.message}”</div>
-              <div className="rc-foot" onClick={(e) => e.stopPropagation()}>
-                {r.slipId ? <SlipChip slipId={r.slipId} /> : <span className="small muted">{r.dockId ? `Dock ${r.dockId}` : "Marina wide"}</span>}
-                <span className="grow" />
-                {task ? (
-                  <button className="btn sm" onClick={() => open({ type: "task", id: task.id })}><ClipboardList />{task.status === "Done" ? "Task done" : "View task"}</button>
-                ) : r.status !== "Resolved" ? (
-                  <button className="btn sm primary" onClick={() => ui.newTask({ slipId: r.slipId, reportId: r.id, title: `${r.category}${r.slipId ? ` at ${r.slipId}` : ""}`, details: r.message })}><ClipboardList />Create task</button>
-                ) : null}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      {rows.length === 0 && <div className="card"><Empty icon={<MessageSquareWarning />} text="No reports here." /></div>}
-      {logOpen && <LogReport onClose={() => setLogOpen(false)} />}
-    </>
-  );
-}
-
-function LogReport({ onClose }: { onClose: () => void }) {
+export function LogReport({ onClose }: { onClose: () => void }) {
   const { state, add, toast } = useStore();
   const [slipId, setSlipId] = useState("");
   const [name, setName] = useState("");
@@ -163,7 +107,7 @@ function LogReport({ onClose }: { onClose: () => void }) {
     onClose();
   };
   return (
-    <Modal title="Log a member report" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Save report</button></>}>
+    <Modal title="Log a member request" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Save report</button></>}>
       <div className="form-grid" style={{ paddingBottom: 18 }}>
         <Field label="Slip">
           <select value={slipId} onChange={(e) => setSlipId(e.target.value)}>

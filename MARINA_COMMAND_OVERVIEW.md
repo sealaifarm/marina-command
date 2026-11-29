@@ -93,19 +93,18 @@ Yearly billing gives 2 months free.
 ## 4. App navigation (six modules)
 
 There is a sidebar with an icon and name for each module. Clicking a module expands its submenu (only one is open at a time) and opens its first page. Badges show counts:
-- New customer reports (red badge).
+- Review: open member requests plus dock-walk findings (mint badge).
 - Tasks due today or overdue.
-- Arrivals today.
-- Departures due.
+- Overdue float plans.
 
 | Module | Pages (route) |
 |---|---|
 | **Dashboard** | `/` |
-| **Marina** | Marina Map `/marina/map`, Dock Walks `/marina/dock-walks` (and `/marina/dock-walks/:walkId`), Tasks `/marina/tasks`, Member Reports `/marina/customer-reports` |
-| **Customers** | Customers `/customers`, Boats `/customers/boats`, Leads `/customers/leads`, Contacts `/customers/contacts` |
-| **Reservations** | Reservations `/reservations`, Arrivals `/reservations/arrivals`, Departures `/reservations/departures`, Availability `/reservations/availability` |
+| **Marina** | Marina Map `/marina/map`, Dock Walks `/marina/dock-walks` (and `/marina/dock-walks/:walkId`), Review `/marina/review`, Float Plans `/marina/float-plans`, Tasks `/marina/tasks` |
+| **Members** | Members `/customers` (slip holders only), Boats `/customers/boats` (member boats only), Leads `/customers/leads`, Contacts `/customers/contacts` |
+| **Reservations** | `/reservations` (one page; old Arrivals, Departures and Availability links redirect) |
 | **Reports** | `/reports` |
-| **Settings** | Marina `/settings`, Docks & Slips `/settings/docks`, Users & Access `/settings/users`, Preferences `/settings/preferences` |
+| **Settings** (managers) | Marina `/settings`, Docks & Slips `/settings/docks`, Members & Boats `/settings/members`, Users & Access `/settings/users`, Member Page `/settings/customer-page`, Preferences `/settings/preferences` |
 
 **Top bar:**
 - **Global search:** finds slips, boats, customers and reservation codes. You can use the keyboard to move through results.
@@ -116,20 +115,18 @@ There is a sidebar with an icon and name for each module. Clicking a module expa
 
 ## 5. Features by module
 
-_Naming: the people the marina serves are called **Members** in the app (the Customers module is labelled Members). Adding members and boats is manager-only, in Settings → Members & Boats. The New reservation form takes the guest's and boat's details directly, and reuses an existing person when the email or phone matches, and an existing boat when the name matches._
+_Naming: the people the marina serves are called **Members** in the app (the Customers module is labelled Members). Adding members and boats is manager-only, in Settings → Members & Boats. Only slip holders (permanent members) are member records. The New reservation form takes the visitor's and boat's details directly and stores them on the reservation itself (`Reservation.guest`, `Reservation.boatInfo`); it links to an existing member only when the email or phone matches a slip holder, and to their boat when the name matches. Visiting guests never become member or boat records._
+
+**Latest changes (Nov 29):**
+- **Review** (`src/pages/Review.tsx`, Marina → Review) replaces Member Reports and the Findings list. One list with pills **All, Member Requests, Findings**. Every item has **Create task** (pre-filled, linked back) or **No action needed** (undo from the toast). "Show handled" reveals handled items with their task status or Restore. "Customer reports" are now called **member requests** everywhere.
+- **Confirm before check in and check out.** Check in asks "Check in X? They'll be checked in to slip Y." (or "Check in early?" before the arrival date). Check out asks "Check out X?", explaining an early check-out when the stay isn't over.
+- **Temporarily available** is a fourth slip status (amber/yellow). It is automatic when the slip's own boat is out on a float plan (until its back-by date), and managers can set it in Settings → Docks & Slips with an optional "Available until" date (empty = until changed). The map legend filters are Available, Occupied, Temporarily available and Unavailable (the Needs attention filter was removed). The slip chooser in New reservation lists these slips with a small amber "Temporarily available until …" marker so staff use discretion.
+- **Dock walks:** the Empty button is now neutral gray (Boat here stays blue), and after each tap the next slip scrolls fully into view just below the sticky header.
 
 ### 5.1 Dashboard
 - Greeting with the date and marina name, plus a "Start a dock walk" button.
-- **Stat tiles** (each one clickable): occupancy %, arriving today, leaving today, open tasks (overdue count), new customer reports.
-- **Arriving today:** time, boat, guest and status, with **Assign slip** (opens slip recommendations) or **Check in**.
-- **Leaving today:** includes late departures, with **Check out**.
-- **Docks:** occupancy bar per dock, linking to the map.
-- **Needs attention**, a combined list of:
-  - Arrivals in the next 3 days with no slip.
-  - Overdue tasks.
-  - New customer reports.
-  - Dock-walk findings still to review (links to Findings).
-  - Docks due for a walk.
+- **Stat tiles** (clickable): occupancy %, arriving today, leaving today, open tasks, and **To review** (member requests and findings).
+- **Needs attention:** overdue float plans, arrivals in the next 3 days with no slip, and overdue tasks. Nothing else.
 - **Recent activity:** the latest entries from the activity log.
 
 ### 5.2 Interactive Marina Map (`src/pages/MarinaMap.tsx`, `src/lib/mapLayout.ts`)
@@ -195,7 +192,7 @@ _Naming: the people the marina serves are called **Members** in the app (the Cus
   - "Create tasks for these findings" is on by default and creates one task per slip with an issue, a different boat or an unexpected boat. The task is linked back to the finding. Shore power, dock damage and unexpected boats get High priority. Anything not turned into a task waits in Findings.
 - **Walk summary page:** stats, findings (linked to slips), tasks created, and a full slip-by-slip table.
 
-### 5.3a Findings (`src/pages/Findings.tsx`, shown on the Dock Walks page)
+### 5.3a Findings (now part of Review, see "Latest changes" above)
 A minimal list of what staff noticed on dock walks: a flagged issue, a different boat, an unexpected boat, or a note.
 - **Two tabs:**
   - **To review:** shows a count; the same count appears as the sidebar badge.
@@ -237,7 +234,7 @@ A minimal list of what staff noticed on dock walks: a flagged issue, a different
 - **Task drawer:** status (To do, In progress, Done), assignee, due date, priority, location link, the boat in that slip, notes, and "Created from" links. Delete.
 - Completing a task that came from a customer report marks the report Resolved.
 
-### 5.5 Member Reports
+### 5.5 Member Requests (listed in Review)
 - Problems that boaters report, such as electrical, water, dock repair, security, a neighbor's boat or other.
 - **Statuses:** New, then Reviewed, Task created and Resolved.
 - **Cards show:** reporter, time, category, the message, a location chip, and **Create task** or **View task**.

@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle, Sailboat, User } from "lucide-react";
 import { useStore, uid } from "../data/store";
-import type { Boat, Customer, Power, Reservation } from "../data/types";
-import { byId, fullName } from "../data/selectors";
+import type { Power, Reservation } from "../data/types";
+import { byId, fullName, resBoat, resGuest } from "../data/selectors";
 import { addDays, nowISO, today } from "../lib/date";
 import { evaluateSlip } from "../lib/recommend";
 import { Field, Modal } from "./ui";
@@ -20,9 +20,9 @@ export interface ResPrefill {
 export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onClose: () => void }) {
   const { state, add, update, log, toast, open } = useStore();
   const editing = prefill.editId ? byId(state.reservations, prefill.editId) : undefined;
-  const initialBoat = editing ? byId(state.boats, editing.boatId) : prefill.boatId ? byId(state.boats, prefill.boatId) : undefined;
+  const initialBoat = editing ? resBoat(state, editing) : prefill.boatId ? byId(state.boats, prefill.boatId) : undefined;
 
-  const startCustomer = editing ? byId(state.customers, editing.customerId) : byId(state.customers, prefill.customerId ?? initialBoat?.ownerId);
+  const startCustomer = editing ? resGuest(state, editing) : byId(state.customers, prefill.customerId ?? initialBoat?.ownerId);
   const startBoat = initialBoat ?? (startCustomer ? state.boats.find((b) => b.ownerId === startCustomer.id) : undefined);
   const [guest, setGuest] = useState({
     firstName: startCustomer?.firstName ?? "", lastName: startCustomer?.lastName ?? "", phone: startCustomer?.phone ?? "", email: startCustomer?.email ?? "",
@@ -39,8 +39,8 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
   const [notes, setNotes] = useState(editing?.notes ?? "");
   const [tried, setTried] = useState(false);
 
-  const customer = editing ? byId(state.customers, editing.customerId) : undefined;
-  const chosenBoat = editing ? byId(state.boats, editing.boatId) : undefined;
+  const customer = editing ? resGuest(state, editing) : undefined;
+  const chosenBoat = editing ? resBoat(state, editing) : undefined;
   const spec = useMemo(() => {
     if (chosenBoat) return { length: chosenBoat.length, beam: chosenBoat.beam, draft: chosenBoat.draft, power: chosenBoat.power, name: chosenBoat.name };
     const l = parseFloat(newBoat.length), b = parseFloat(newBoat.beam), d = parseFloat(newBoat.draft);
@@ -68,32 +68,22 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
       onClose();
       return;
     }
-    // Reuse the person and boat if we already know them (same email or phone, same boat name)
+    // Members (slip holders) are linked to their records. Visiting guests stay on the reservation only.
     const digits = (x: string) => x.replace(/\D/g, "");
     const email = guest.email.trim().toLowerCase();
     const phone = digits(guest.phone);
-    let cust = state.customers.find((c) => (email && c.email.toLowerCase() === email) || (phone.length >= 7 && digits(c.phone) === phone));
-    if (cust) {
-      update("customers", cust.id, { phone: cust.phone || guest.phone.trim(), email: cust.email || guest.email.trim() });
-    } else {
-      cust = { id: uid("c"), firstName: guest.firstName.trim(), lastName: guest.lastName.trim(), phone: guest.phone.trim(), email: guest.email.trim(), city: "", kind: "transient", since: today(), notes: "" } as Customer;
-      add("customers", cust);
-    }
-    const dims = { make: newBoat.make.trim(), length: spec!.length, beam: spec!.beam, draft: spec!.draft, power: newBoat.power };
-    let boat = state.boats.find((b) => b.ownerId === cust!.id && b.name.trim().toLowerCase() === newBoat.name.trim().toLowerCase());
-    if (boat) {
-      update("boats", boat.id, dims);
-      boat = { ...boat, ...dims };
-    } else {
-      boat = { id: uid("b"), name: newBoat.name.trim(), type: "Power", year: new Date().getFullYear(), registration: "", ownerId: cust.id, slipId: null, notes: "", ...dims } as Boat;
-      add("boats", boat);
-    }
+    const member = state.customers.find((c) => c.kind === "tenant" && ((email && c.email.toLowerCase() === email) || (phone.length >= 7 && digits(c.phone) === phone)));
+    const memberBoat = member && state.boats.find((b) => b.ownerId === member.id && b.name.trim().toLowerCase() === newBoat.name.trim().toLowerCase());
+    const guestInfo = { firstName: guest.firstName.trim(), lastName: guest.lastName.trim(), phone: guest.phone.trim(), email: guest.email.trim() };
+    const boatInfo = { name: newBoat.name.trim(), make: newBoat.make.trim(), length: spec!.length, beam: spec!.beam, draft: spec!.draft, power: newBoat.power };
     const maxCode = Math.max(1000, ...state.reservations.map((r) => parseInt(r.code.replace(/\D/g, ""), 10) || 0));
     const res: Reservation = {
-      id: uid("r"), code: `GT-${maxCode + 1}`, customerId: cust.id, boatId: boat.id, slipId, arrival, departure, eta, status, rate, notes, createdAt: nowISO(),
+      id: uid("r"), code: `GT-${maxCode + 1}`, customerId: member?.id ?? "", boatId: memberBoat?.id ?? "",
+      guest: member ? undefined : guestInfo, boatInfo: memberBoat ? undefined : boatInfo,
+      slipId, arrival, departure, eta, status, rate, notes, createdAt: nowISO(),
     };
     add("reservations", res);
-    log(`New reservation for ${boat.name}${slipId ? ` in ${slipId}` : ""}`, { reservationId: res.id, customerId: cust.id, boatId: boat.id, slipId });
+    log(`New reservation for ${boatInfo.name}${slipId ? ` in ${slipId}` : ""}`, { reservationId: res.id, customerId: res.customerId || null, boatId: res.boatId || null, slipId });
     toast(`Reservation ${res.code} created`, { label: "View", run: () => open({ type: "reservation", id: res.id }) });
     onClose();
   };

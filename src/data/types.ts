@@ -19,8 +19,10 @@ export interface Slip {
   type: "annual" | "transient";
   maintenance?: string; // reason when unavailable
   /** status set by a manager; overrides what boats and reservations say */
-  statusOverride?: "vacant" | "occupied";
+  statusOverride?: "vacant" | "occupied" | "temp";
   statusNote?: string;
+  /** last day a temporarily available slip can be used (empty = until changed) */
+  tempUntil?: string;
   notes: string;
 }
 
@@ -56,11 +58,18 @@ export interface Boat {
 
 export type ReservationStatus = "Pending" | "Confirmed" | "Checked in" | "Checked out" | "Cancelled";
 
+export interface GuestInfo { firstName: string; lastName: string; phone: string; email: string }
+export interface BoatInfo { name: string; make: string; length: number; beam: number; draft: number; power: Power }
+
 export interface Reservation {
   id: string;
   code: string;
+  /** a member's record, or "" for a visiting guest (details in `guest`) */
   customerId: string;
+  /** a member's boat record, or "" for a visiting boat (details in `boatInfo`) */
   boatId: string;
+  guest?: GuestInfo;
+  boatInfo?: BoatInfo;
   slipId: string | null;
   arrival: string; // ISO date
   departure: string; // ISO date

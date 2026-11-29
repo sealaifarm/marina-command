@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CalendarCheck, Sailboat, Search, SquareDashed, User } from "lucide-react";
 import { useStore } from "../data/store";
-import { fullName, occupant } from "../data/selectors";
+import { fullName, occupant, resBoat } from "../data/selectors";
 import { fmtDate } from "../lib/date";
 import { useClickOutside } from "./ui";
 
@@ -48,6 +48,7 @@ export function GlobalSearch({ mobileOpen, onDone }: { mobileOpen?: boolean; onD
         out.push({ key: `b${b.id}`, group: "Boats", icon: <Sailboat />, title: b.name, sub: `${b.make} · ${fullName(owner)}${b.slipId ? ` · ${b.slipId}` : ""}`, go: () => open({ type: "boat", id: b.id }) });
       });
     state.customers
+      .filter((c) => c.kind === "tenant")
       .filter((c) => `${c.firstName} ${c.lastName} ${c.email} ${c.phone}`.toLowerCase().includes(s))
       .slice(0, 5)
       .forEach((c) => out.push({ key: `c${c.id}`, group: "Members", icon: <User />, title: fullName(c), sub: `${c.phone} · ${c.kind === "tenant" ? "Slip holder" : "Guest"}`, go: () => open({ type: "customer", id: c.id }) }));
@@ -55,7 +56,7 @@ export function GlobalSearch({ mobileOpen, onDone }: { mobileOpen?: boolean; onD
       .filter((r) => r.code.toLowerCase().includes(s))
       .slice(0, 3)
       .forEach((r) => {
-        const b = state.boats.find((x) => x.id === r.boatId);
+        const b = resBoat(state, r);
         out.push({ key: `r${r.id}`, group: "Reservations", icon: <CalendarCheck />, title: r.code, sub: `${b?.name ?? ""} · ${fmtDate(r.arrival)} – ${fmtDate(r.departure)}`, go: () => open({ type: "reservation", id: r.id }) });
       });
     return out;

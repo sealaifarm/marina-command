@@ -1,11 +1,12 @@
 import type { Boat, Customer, DockWalk, Reservation, Slip, State, Task, WalkEntry } from "./types";
 import { rangesOverlap, today } from "../lib/date";
 
-export type SlipStatus = "vacant" | "occupied" | "maintenance";
+export type SlipStatus = "vacant" | "occupied" | "temp" | "maintenance";
 
 export const STATUS_META: Record<SlipStatus, { label: string; color: string; soft: string; text: string }> = {
   vacant: { label: "Available", color: "var(--slip-vacant)", soft: "var(--status-won-soft)", text: "#137A5F" },
   occupied: { label: "Occupied", color: "var(--slip-occupied)", soft: "var(--status-new-soft)", text: "#0077B8" },
+  temp: { label: "Temporarily available", color: "var(--slip-temp)", soft: "var(--status-contacted-soft)", text: "#946C00" },
   maintenance: { label: "Unavailable", color: "var(--slip-maintenance)", soft: "var(--status-lost-soft)", text: "#C0392B" },
 };
 
@@ -36,12 +37,28 @@ export function currentGuest(state: State, slipId: string, on = today()): Reserv
   );
 }
 
+/** The boat on a reservation: a member's boat record, or the visiting boat's details. Visiting boats have id "". */
+export function resBoat(state: State, r: Reservation): Boat | undefined {
+  const b = byId(state.boats, r.boatId);
+  if (b) return b;
+  if (!r.boatInfo) return undefined;
+  return { id: "", type: "Power", year: 0, registration: "", ownerId: "", slipId: null, notes: "", ...r.boatInfo };
+}
+
+/** The person on a reservation: a member, or the visiting guest's details. Guests have id "". */
+export function resGuest(state: State, r: Reservation): Customer | undefined {
+  const c = byId(state.customers, r.customerId);
+  if (c) return c;
+  if (!r.guest) return undefined;
+  return { id: "", city: "", kind: "transient", since: "", notes: "", ...r.guest };
+}
+
 /** Who is in the slip right now: a checked-in guest takes priority over the resident boat record. */
 export function occupant(state: State, slipId: string): { boat: Boat; customer?: Customer; reservation?: Reservation } | null {
   const g = currentGuest(state, slipId);
   if (g) {
-    const boat = byId(state.boats, g.boatId);
-    if (boat) return { boat, customer: byId(state.customers, g.customerId), reservation: g };
+    const boat = resBoat(state, g);
+    if (boat) return { boat, customer: resGuest(state, g), reservation: g };
   }
   const b = residentBoat(state, slipId);
   if (b) return { boat: b, customer: byId(state.customers, b.ownerId) };
@@ -59,9 +76,28 @@ export function nextArrival(state: State, slipId: string, withinDays = 7): Reser
     });
 }
 
+/**
+ * A slip whose usual boat is away. Set by a manager (optionally until a date),
+ * or automatically while the slip holder's boat is out on a float plan.
+ */
+export function tempAvailability(state: State, slip: Slip): { until: string | null; reason: string; manual: boolean } | null {
+  if (slip.maintenance || slip.statusOverride === "occupied") return null;
+  if (currentGuest(state, slip.id)) return null;
+  if (slip.statusOverride === "temp" || slip.statusOverride === "vacant") {
+    if (slip.tempUntil && slip.tempUntil < today()) return null;
+    return { until: slip.tempUntil || null, reason: slip.statusNote || "", manual: true };
+  }
+  const boat = residentBoat(state, slip.id);
+  if (!boat) return null;
+  const plan = (state.floatPlans ?? []).find((f) => f.boatId === boat.id && f.status === "Out");
+  if (!plan) return null;
+  return { until: plan.returnBy.slice(0, 10), reason: `${boat.name} is out on a float plan`, manual: false };
+}
+
 export function slipStatus(state: State, slip: Slip): SlipStatus {
   if (slip.maintenance) return "maintenance";
-  if (slip.statusOverride) return slip.statusOverride;
+  if (slip.statusOverride === "occupied") return "occupied";
+  if (tempAvailability(state, slip)) return "temp";
   if (occupant(state, slip.id)) return "occupied";
   return "vacant";
 }
@@ -70,7 +106,7 @@ export function slipStatus(state: State, slip: Slip): SlipStatus {
 export function slipFreeFor(state: State, slip: Slip, arrival: string, departure: string, excludeResId?: string): boolean {
   if (slip.maintenance) return false;
   if (slip.statusOverride === "occupied") return false;
-  if (residentBoat(state, slip.id) && slip.statusOverride !== "vacant") return false;
+  if (residentBoat(state, slip.id) && !tempAvailability(state, slip)) return false;
   return !state.reservations.some(
     (r) =>
       r.id !== excludeResId &&

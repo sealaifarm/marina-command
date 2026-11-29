@@ -16,7 +16,7 @@ export const ACCESS_MODULES: AccessModule[] = [
       { key: "/marina/dock-walks", label: "Dock Walks" },
       { key: "/marina/float-plans", label: "Float Plans" },
       { key: "/marina/tasks", label: "Tasks" },
-      { key: "/marina/customer-reports", label: "Member Reports" },
+      { key: "/marina/review", label: "Review" },
     ],
   },
   {
@@ -43,11 +43,11 @@ export const ROLE_DEFAULTS: Record<Staff["role"], string[]> = {
   Manager: ALL_PAGES,
   Office: ALL_PAGES,
   Dockhand: [
-    "/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/customer-reports",
+    "/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/review",
     "/customers", "/customers/boats", "/customers/contacts",
     "/reservations",
   ],
-  Maintenance: ["/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/customer-reports", "/customers/contacts"],
+  Maintenance: ["/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/review", "/customers/contacts"],
 };
 
 export const isManager = (s?: Staff) => s?.role === "Manager";
@@ -55,7 +55,8 @@ export const isManager = (s?: Staff) => s?.role === "Manager";
 export function allowedPages(s?: Staff): string[] {
   if (!s) return [];
   if (s.role === "Manager") return ALL_PAGES;
-  return s.allowed ?? ROLE_DEFAULTS[s.role];
+  // pages renamed since a person's access was saved
+  return (s.allowed ?? ROLE_DEFAULTS[s.role]).map((p) => (p === "/marina/customer-reports" ? "/marina/review" : p));
 }
 
 /** Can this person open the given app path? */
