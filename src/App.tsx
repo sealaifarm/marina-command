@@ -8,7 +8,6 @@ import { CustomerReportsPage, TasksPage } from "./pages/MarinaWork";
 import { BoatsPage, ContactsPage, CustomersPage, LeadsPage } from "./pages/People";
 import { ArrivalsPage, AvailabilityPage, DeparturesPage, ReservationsPage } from "./pages/Reservations";
 import ReportsPage from "./pages/Reports";
-import ObservationsPage from "./pages/Observations";
 import FloatPlansPage from "./pages/FloatPlans";
 import Landing from "./pages/public/Landing";
 import CustomerPage from "./pages/public/CustomerPage";
@@ -36,7 +35,7 @@ export default function App() {
             <Route path="marina/map" element={<MarinaMap />} />
             <Route path="marina/dock-walks" element={<DockWalksPage />} />
             <Route path="marina/dock-walks/:walkId" element={<DockWalkRun />} />
-            <Route path="marina/observations" element={<ObservationsPage />} />
+            <Route path="marina/observations" element={<Navigate to="/marina/dock-walks" replace />} />
             <Route path="marina/float-plans" element={<FloatPlansPage />} />
             <Route path="marina/tasks" element={<TasksPage />} />
             <Route path="marina/customer-reports" element={<CustomerReportsPage />} />

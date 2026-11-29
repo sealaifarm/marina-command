@@ -101,7 +101,7 @@ There is a sidebar with an icon and name for each module. Clicking a module expa
 | Module | Pages (route) |
 |---|---|
 | **Dashboard** | `/` |
-| **Marina** | Marina Map `/marina/map`, Dock Walks `/marina/dock-walks` (and `/marina/dock-walks/:walkId`), Observations `/marina/observations`, Tasks `/marina/tasks`, Member Reports `/marina/customer-reports` |
+| **Marina** | Marina Map `/marina/map`, Dock Walks `/marina/dock-walks` (and `/marina/dock-walks/:walkId`), Tasks `/marina/tasks`, Member Reports `/marina/customer-reports` |
 | **Customers** | Customers `/customers`, Boats `/customers/boats`, Leads `/customers/leads`, Contacts `/customers/contacts` |
 | **Reservations** | Reservations `/reservations`, Arrivals `/reservations/arrivals`, Departures `/reservations/departures`, Availability `/reservations/availability` |
 | **Reports** | `/reports` |
@@ -128,7 +128,7 @@ _Naming: the people the marina serves are called **Members** in the app (the Cus
   - Arrivals in the next 3 days with no slip.
   - Overdue tasks.
   - New customer reports.
-  - Dock-walk observations still to review (links to Observations).
+  - Dock-walk findings still to review (links to Findings).
   - Docks due for a walk.
 - **Recent activity:** the latest entries from the activity log.
 
@@ -170,14 +170,14 @@ _Naming: the people the marina serves are called **Members** in the app (the Cus
 - **Slip details:** max length, max beam, depth, power, water, and type (annual or guest).
 - **Needs attention** box at the top (red): one row per open task, showing title, status, due date, assignee and High priority. Clicking a row opens that task. A separate "Member reports" section lists open reports.
 - **Notes:** editable; saves when you click away.
-- **History:** activity, dock-walk observations, completed tasks and past guest stays.
+- **History:** activity, dock-walk findings, completed tasks and past guest stays.
 - **Actions:** Reserve (if empty), Add task, Unavailable (asks for a reason).
 
 ### 5.3 Dock Walks (`src/pages/DockWalks.tsx`) — built for phones
 - **Overview:**
   - One card per dock showing last walked (when and by whom), findings last time, and status: Due, Walked today or In progress.
   - Each card has a large **Start walk** or **Continue walk** button.
-  - An **Observations** button links to the Observations section.
+  - An **Findings** button links to the Findings section.
 - **During a walk:**
   - A sticky header shows the progress bar and "X of N slips checked", plus a "To do" filter that shows unchecked slips only.
   - Each slip card shows the slip number and the expected boat: the resident boat or checked-in guest, with length, type, and owner or guest-until date. Otherwise it says "Should be empty".
@@ -193,10 +193,10 @@ _Naming: the people the marina serves are called **Members** in the app (the Cus
 - **Saving:** every tap is saved immediately, so a walk survives the phone locking. A walk can be discarded.
 - **Finish walk:**
   - Shows a summary of findings and any unchecked slips.
-  - "Create tasks for these findings" is on by default and creates one task per slip with an issue, a different boat or an unexpected boat. The task is linked back to the observation. Shore power, dock damage and unexpected boats get High priority. Anything not turned into a task waits in Observations.
+  - "Create tasks for these findings" is on by default and creates one task per slip with an issue, a different boat or an unexpected boat. The task is linked back to the finding. Shore power, dock damage and unexpected boats get High priority. Anything not turned into a task waits in Findings.
 - **Walk summary page:** stats, findings (linked to slips), tasks created, and a full slip-by-slip table.
 
-### 5.3a Observations (`src/pages/Observations.tsx`)
+### 5.3a Findings (`src/pages/Findings.tsx`, shown on the Dock Walks page)
 A minimal list of what staff noticed on dock walks: a flagged issue, a different boat, an unexpected boat, or a note.
 - **Two tabs:**
   - **To review:** shows a count; the same count appears as the sidebar badge.
@@ -204,7 +204,7 @@ A minimal list of what staff noticed on dock walks: a flagged issue, a different
 - **Each row:** the slip chip, a one-line summary, then the note and the day.
 - **To review actions:**
   - **Dismiss** (can be undone from the toast).
-  - **Create task** opens New task pre-filled and links the task back to the observation.
+  - **Create task** opens New task pre-filled and links the task back to the finding.
 - **History rows:** show "Task to do / in progress / done" (click to open the task), or "Dismissed" with **Restore**.
 - **Data:** `WalkEntry` stores `taskId` and `dismissedAt`.
 
@@ -450,7 +450,7 @@ All the rules live in `src/lib/access.ts`.
   - Role defaults:
     - Manager and Office: everything.
     - Dockhand: all of Marina, plus Customers/Boats/Contacts and all of Reservations.
-    - Maintenance: Map, Dock Walks, Observations, Tasks, Member Reports and Contacts.
+    - Maintenance: Map, Dock Walks, Findings, Tasks, Member Reports and Contacts.
 - **Settings:** managers only. This includes the Users & Access page, where a manager edits each person. There, each module has a switch and each of its pages has an on/off pill. Choosing a role resets the switches to that role's defaults. Managers can't change their own role.
 - **Enforced in the app:**
   - The sidebar shows only allowed modules and pages.

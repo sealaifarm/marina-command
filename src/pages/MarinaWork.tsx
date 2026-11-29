@@ -63,7 +63,7 @@ export function TasksPage() {
                       <button className={`task-check ${x.status === "Done" ? "on" : ""}`} aria-label={x.status === "Done" ? "Reopen task" : "Mark done"} onClick={(e) => { e.stopPropagation(); toggle(x); }}><Check /></button>
                     </td>
                     <td>
-                      <div className="cell-main" style={x.status === "Done" ? { textDecoration: "line-through", color: "var(--ink-muted)" } : undefined}>{x.title}</div>
+                      <div className="cell-main">{x.title}</div>
                       <div className="row" style={{ gap: 6, marginTop: 3, flexWrap: "wrap" }}>
                         <PriorityPill p={x.priority} />
                         {x.reportId && <span className="cell-sub">From a member report</span>}

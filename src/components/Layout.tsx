@@ -48,8 +48,7 @@ export function Layout() {
       key: "marina", label: "Marina", icon: <Anchor />, to: "/marina/map",
       subs: [
         { to: "/marina/map", label: "Marina Map" },
-        { to: "/marina/dock-walks", label: "Dock Walks" },
-        { to: "/marina/observations", label: "Observations", badge: toReview },
+        { to: "/marina/dock-walks", label: "Dock Walks", badge: toReview },
         { to: "/marina/float-plans", label: "Float Plans", badge: overdueFloat },
         { to: "/marina/tasks", label: "Tasks", badge: myOpenTasks, soft: true },
         { to: "/marina/customer-reports", label: "Member Reports", badge: newReports },

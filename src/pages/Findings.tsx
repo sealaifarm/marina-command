@@ -3,7 +3,7 @@ import { Check, ClipboardList, Eye } from "lucide-react";
 import { useStore, findingTaskDraft } from "../data/store";
 import { allFindings, byId, type Finding } from "../data/selectors";
 import { nowISO, relDay } from "../lib/date";
-import { Empty, PageHead, SlipChip } from "../components/ui";
+import { Empty, SlipChip } from "../components/ui";
 import { useUI } from "../components/Layout";
 
 function headline(f: Finding, boatName?: string): string {
@@ -14,7 +14,8 @@ function headline(f: Finding, boatName?: string): string {
   return e.note;
 }
 
-export default function ObservationsPage() {
+/** Findings from dock walks, shown on the Dock Walks page. */
+export function Findings() {
   const { state, open, updateWalkEntry, toast } = useStore();
   const ui = useUI();
   const findings = useMemo(() => allFindings(state), [state]);
@@ -40,8 +41,11 @@ export default function ObservationsPage() {
   };
 
   return (
-    <div className="obs-page">
-      <PageHead title="Observations" sub="What staff noticed on dock walks." />
+    <div className="findings">
+      <div className="findings-head">
+        <h2>Findings</h2>
+        <p className="muted small">What staff noticed on their walks. Turn anything that needs work into a task.</p>
+      </div>
 
       <div className="seg obs-tabs">
         <button className={tab === "review" ? "on" : ""} onClick={() => setTab("review")}>

@@ -1,13 +1,14 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  AlertTriangle, ArrowLeft, Check, ChevronRight, CircleSlash, Clock, Eye, Flag, Footprints, Sailboat, Trash2,
+  AlertTriangle, ArrowLeft, Check, ChevronRight, CircleSlash, Clock, Flag, Footprints, Sailboat, Trash2,
 } from "lucide-react";
 import { useStore, ISSUE_KINDS } from "../data/store";
 import type { DockWalk, WalkEntry } from "../data/types";
 import { byId, fullName, walkEntryHasProblem } from "../data/selectors";
 import { daysBetween, fmtDateTime, today, relDayLc, timeAgoLc } from "../lib/date";
 import { Confirm, Empty, Modal, PageHead } from "../components/ui";
+import { Findings } from "./Findings";
 
 /* ================= OVERVIEW ================= */
 export function DockWalksPage() {
@@ -21,7 +22,7 @@ export function DockWalksPage() {
 
   return (
     <>
-      <PageHead title="Dock Walks" sub="Pick a dock and check each slip as you walk it." actions={<button className="btn" onClick={() => nav("/marina/observations")}><Eye />Observations</button>} />
+      <PageHead title="Dock Walks" sub="Pick a dock and check each slip as you walk it." />
 
       {inProgress.map((w) => {
         const n = w.entries.filter((e) => e.occupancy).length;
@@ -64,6 +65,8 @@ export function DockWalksPage() {
         })}
       </div>
 
+
+      <Findings />
     </>
   );
 }
