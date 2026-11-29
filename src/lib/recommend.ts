@@ -26,8 +26,9 @@ export function evaluateSlip(state: State, slip: Slip, boat: BoatSpec, arrival: 
   let score = 100;
 
   const free = slipFreeFor(state, slip, arrival, departure, excludeResId);
-  if (slip.maintenance) problems.push("Out of service");
-  else if (residentBoat(state, slip.id)) problems.push("Assigned to a tenant");
+  if (slip.maintenance) problems.push("Unavailable");
+  else if (slip.statusOverride === "occupied") problems.push("Marked occupied");
+  else if (residentBoat(state, slip.id) && slip.statusOverride !== "vacant") problems.push("Assigned to a tenant");
   else if (!free) problems.push("Booked for these dates");
 
   if (boat.length > slip.length) problems.push(`Too short by ${round(boat.length - slip.length)} ft`);

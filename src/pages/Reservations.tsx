@@ -269,8 +269,9 @@ export function AvailabilityPage() {
         const tenant = residentBoat(state, s.id);
         const res = state.reservations.filter((r) => r.slipId === s.id && ACTIVE_RES.includes(r.status));
         const cells: Cell[] = dates.map((d, i) => {
-          if (s.maintenance) return { kind: "oos", label: i === 0 ? "Out of service" : "" };
-          if (tenant) return { kind: "tenant", label: i === 0 ? tenant.name : "", boatId: tenant.id };
+          if (s.maintenance) return { kind: "oos", label: i === 0 ? "Unavailable" : "" };
+          if (s.statusOverride === "occupied") return { kind: "oos", label: i === 0 ? "Marked occupied" : "" };
+          if (tenant && s.statusOverride !== "vacant") return { kind: "tenant", label: i === 0 ? tenant.name : "", boatId: tenant.id };
           const r = res.find((x) => x.arrival <= d && d < x.departure);
           if (r) return { kind: "res", r, label: byId(state.boats, r.boatId)?.name ?? "", start: r.arrival === d || i === 0 };
           return { kind: "free" };
@@ -354,7 +355,7 @@ export function AvailabilityPage() {
         <span><i className="av-sw res" />Confirmed</span>
         <span><i className="av-sw pending" />Pending</span>
         <span><i className="av-sw tenant" />Annual tenant</span>
-        <span><i className="av-sw oos" />Out of service</span>
+        <span><i className="av-sw oos" />Unavailable</span>
       </div>
     </>
   );

@@ -276,7 +276,7 @@ export default function MarinaMap() {
     { key: "vacant", label: "Available", color: TILE.vacant },
     { key: "occupied", label: "Occupied", color: TILE.occupied },
     { key: "reserved", label: "Arriving soon", color: TILE.reserved },
-    { key: "maintenance", label: "Out of service", color: TILE.maintenance },
+    { key: "maintenance", label: "Unavailable", color: TILE.maintenance },
     { key: "attention", label: "Needs attention", color: "transparent" },
   ];
 
@@ -384,12 +384,6 @@ export default function MarinaMap() {
                   <rect className="slip-bg" x={g.x} y={g.y} width={g.w} height={g.h} rx={6} fill={TILE[i.status]} stroke={light ? "rgba(0,0,0,.08)" : "none"} strokeWidth={0.8} />
                   <text x={g.x + g.w / 2} y={nameFits ? ty - 4.5 : ty} className="slip-id" fill={ink}>{g.slip.id}</text>
                   {nameFits && <text x={g.x + g.w / 2} y={ty + 6.5} className="slip-name" fill={ink} opacity={0.85}>{truncate(boat!.name, 15)}</text>}
-                  {i.attention && (
-                    <g pointerEvents="none">
-                      <circle cx={g.x + g.w - 1} cy={g.y + 1} r={5} fill="var(--status-lost)" stroke={MAP_BG} strokeWidth={1.8} />
-                      <text x={g.x + g.w - 1} y={g.y + 1.5} className="attn-t">!</text>
-                    </g>
-                  )}
                 </g>
               );
             })}

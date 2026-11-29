@@ -17,7 +17,10 @@ export interface Slip {
   power: Power[];
   water: boolean;
   type: "annual" | "transient";
-  maintenance?: string; // reason when out of service
+  maintenance?: string; // reason when unavailable
+  /** status set by a manager; overrides what boats and reservations say */
+  statusOverride?: "vacant" | "occupied";
+  statusNote?: string;
   notes: string;
 }
 

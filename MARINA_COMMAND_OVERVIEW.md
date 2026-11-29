@@ -142,10 +142,11 @@ There is a sidebar with an icon and name for each module. Clicking a module expa
 - Blue: occupied.
 - Green: available.
 - Yellow: arriving soon (a confirmed or pending reservation within 7 days).
-- Red: out of service.
+- Red: unavailable.
 
 **Markers:**
-- A red "!" dot marks a slip that **needs attention**. This is driven only by **open tasks** for that slip (any task not marked Done). Completing the task clears the dot.
+- A slip **needs attention** when it has **open tasks** (any task not marked Done). The legend filter "Needs attention" shows those slips, and the slip panel lists the tasks. There is no marker on the tile itself.
+- **Manual status:** managers can set a slip to Automatic, Available, Occupied or Unavailable (with an optional note) in Settings → Docks & Slips. A manual status overrides boats and reservations, and also changes whether the slip is offered for bookings. The slip panel shows it, with an Undo button.
 - A dark ring shows the selected slip.
 
 **Interaction:**
@@ -159,7 +160,7 @@ There is a sidebar with an icon and name for each module. Clicking a module expa
 
 **Slip side panel** (a docked panel on desktop, a bottom sheet on phones):
 - **Alerts:**
-  - Out of service, with the reason and a **Back in service** button.
+  - Unavailable, with the reason and a **Make available** button.
 - **In this slip:**
   - The boat (link) and owner or guest (link), with Call, Text and Email buttons.
   - For a guest: the stay (link) and **Check out** when the departure is due.
@@ -168,7 +169,7 @@ There is a sidebar with an icon and name for each module. Clicking a module expa
 - **Needs attention** box at the top (red): one row per open task, showing title, status, due date, assignee and High priority. Clicking a row opens that task. A separate "Customer reports" section lists open reports.
 - **Notes:** editable; saves when you click away.
 - **History:** activity, dock-walk observations, completed tasks and past guest stays.
-- **Actions:** Reserve (if empty), Add task, Out of service (asks for a reason).
+- **Actions:** Reserve (if empty), Add task, Unavailable (asks for a reason).
 
 ### 5.3 Dock Walks (`src/pages/DockWalks.tsx`) — built for phones
 - **Overview:**
@@ -272,9 +273,9 @@ A minimal list of what staff noticed on dock walks: a flagged issue, a different
   - A 14-day grid: one row per slip, one column per day, plus an "Open slips" count per day.
   - Filters: dock, minimum boat length, "Has open days" (on by default).
   - Previous/next week and Today buttons.
-  - Cell colors: open (click to book that slip and date), guest staying, confirmed, pending, annual tenant, out of service.
+  - Cell colors: open (click to book that slip and date), guest staying, confirmed, pending, annual tenant, unavailable.
 - **Slip recommendations (`src/lib/recommend.ts`).** A slip is a hard fail when it:
-  - is out of service;
+  - is unavailable;
   - is assigned to an annual tenant;
   - is booked for overlapping dates;
   - is shorter than the boat;
@@ -329,11 +330,11 @@ ActivityItem → optional slipId / customerId / boatId / reservationId (feeds Hi
 **Derived values (`src/data/selectors.ts`):**
 - **Who is in a slip:** a checked-in guest comes first; otherwise the resident boat.
 - **Slip status:**
-  - Out of service when the slip has a maintenance reason.
+  - Unavailable when the slip has a maintenance reason.
   - Otherwise Occupied when someone is in it.
   - Otherwise Arriving soon when a reservation starts within 7 days.
   - Otherwise Available.
-- **Slip free for dates:** not out of service, no resident boat, and no overlapping Pending, Confirmed or Checked-in reservation. Date ranges are half-open (arrival to departure).
+- **Slip free for dates:** not unavailable, no resident boat, and no overlapping Pending, Confirmed or Checked-in reservation. Date ranges are half-open (arrival to departure).
 
 **Navigation between records:**
 - Any slip chip, boat, customer, reservation, task or report link opens a **drawer**.
@@ -359,7 +360,7 @@ All ids are strings. Dates are ISO `YYYY-MM-DD`; timestamps are full ISO strings
 |---|---|
 | **MarinaSettings** | name, address, phone, email, checkInTime, checkOutTime, transientRate ($/ft/night), walkReminderDays |
 | **Dock** | id ("A"), name, description |
-| **Slip** | id ("A-01"), dockId, number, side (left/right), length, width (max beam), depth, power[] (30A/50A/100A), water, type (annual/transient), maintenance? (reason when out of service), notes |
+| **Slip** | id ("A-01"), dockId, number, side (left/right), length, width (max beam), depth, power[] (30A/50A/100A), water, type (annual/transient), maintenance? (reason when unavailable), notes |
 | **Customer** | id, firstName, lastName, phone, email, city, kind (tenant/transient), since, notes |
 | **Boat** | id, name, make, type (Sail/Power/Catamaran/Trawler), year, length, beam, draft, power, registration, ownerId → Customer, slipId → Slip (home slip, null if none), notes |
 | **Reservation** | id, code ("GT-1040"), customerId, boatId, slipId (nullable), arrival, departure, eta ("14:00"), status (Pending/Confirmed/Checked in/Checked out/Cancelled), rate, notes, createdAt |

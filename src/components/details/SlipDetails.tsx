@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, CalendarCheck, CalendarPlus, ChevronRight, ClipboardList, LogIn, LogOut, MessageSquareWarning, Sailboat, User, Wrench } from "lucide-react";
+import { AlertTriangle, CalendarCheck, CalendarPlus, ChevronRight, Info, ClipboardList, LogIn, LogOut, MessageSquareWarning, Sailboat, User, Wrench } from "lucide-react";
 import { useStore } from "../../data/store";
 import {
   byId, fullName, money, nextArrival, occupant, openTasksForSlip, reservationTotal, slipStatus, STATUS_META, walkEntryHasProblem,
@@ -8,6 +8,7 @@ import { fmtDate, fmtTime, relDay, today, relDayLc } from "../../lib/date";
 import { DField, LinkCard, Modal, Field } from "../ui";
 import { ContactButtons, History, NotesBox, useGo, type HistoryRow } from "./common";
 import { useUI } from "../Layout";
+import { isManager } from "../../lib/access";
 
 export function SlipHeader({ slipId }: { slipId: string }) {
   const { state } = useStore();
@@ -60,8 +61,17 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
       {slip.maintenance && (
         <div className="alert red">
           <Wrench />
-          <div className="grow"><b>Out of service.</b> {slip.maintenance}</div>
-          <button className="btn sm" onClick={() => { update("slips", slip.id, { maintenance: undefined }); log(`Returned slip ${slip.id} to service`, { slipId: slip.id }); }}>Back in service</button>
+          <div className="grow"><b>Unavailable.</b> {slip.maintenance !== "Unavailable" ? slip.maintenance : ""}</div>
+          <button className="btn sm" onClick={() => { update("slips", slip.id, { maintenance: undefined }); log(`Made slip ${slip.id} available again`, { slipId: slip.id }); }}>Make available</button>
+        </div>
+      )}
+      {!slip.maintenance && slip.statusOverride && (
+        <div className="alert blue">
+          <Info />
+          <div className="grow"><b>Set to {slip.statusOverride === "occupied" ? "Occupied" : "Available"} by a manager.</b> {slip.statusNote}</div>
+          {isManager(byId(state.staff, state.currentUserId)) && (
+            <button className="btn sm" onClick={() => { update("slips", slip.id, { statusOverride: undefined, statusNote: undefined }); log(`Slip ${slip.id} status back to automatic`, { slipId: slip.id }); }}>Undo</button>
+          )}
         </div>
       )}
       {tasks.length > 0 && (
@@ -189,17 +199,17 @@ export function SlipActions({ slipId }: { slipId: string }) {
       )}
       <button className="btn" onClick={() => ui.newTask({ slipId: slip.id })}><ClipboardList />Add task</button>
       {!slip.maintenance && !arriving && (
-        <button className="btn ghost push" onClick={() => setOos(true)}><Wrench />Out of service</button>
+        <button className="btn ghost push" onClick={() => setOos(true)}><Wrench />Mark unavailable</button>
       )}
       {oos && (
         <Modal
-          title={`Take ${slip.id} out of service`}
+          title={`Mark ${slip.id} unavailable`}
           size="narrow"
           onClose={() => setOos(false)}
           footer={
             <>
               <button className="btn ghost" onClick={() => setOos(false)}>Cancel</button>
-              <button className="btn primary" disabled={!reason.trim()} onClick={() => { update("slips", slip.id, { maintenance: reason.trim() }); log(`Took slip ${slip.id} out of service: ${reason.trim()}`, { slipId: slip.id }); setOos(false); }}>Save</button>
+              <button className="btn primary" disabled={!reason.trim()} onClick={() => { update("slips", slip.id, { maintenance: reason.trim() }); log(`Marked slip ${slip.id} unavailable: ${reason.trim()}`, { slipId: slip.id }); setOos(false); }}>Save</button>
             </>
           }
         >
