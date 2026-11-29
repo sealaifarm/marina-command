@@ -1,31 +1,39 @@
-import type { Dock, DockLayout, Power, Slip, SlipRow, Walkway } from "../data/types";
+import type { BoatLimits, Dock, DockLayout, Power, Slip, SlipNumbering, SlipRow, Walkway } from "../data/types";
 
 /*
  * Marina layout geometry, shared by the Marina Map and the layout editor.
- * Everything here is in feet, with the shore along y = 0 and the water below it.
+ * Everything is in feet on one flat plane for the whole marina; y grows down the map.
+ * A walkway is a straight segment (end 1 → end 2) with a width. Slips sit in rows along its sides.
  */
 
 export interface Pt { x: number; y: number }
 export interface Rect { x: number; y: number; w: number; h: number }
 
 const DEG = Math.PI / 180;
-const add = (a: Pt, b: Pt): Pt => ({ x: a.x + b.x, y: a.y + b.y });
-const mul = (a: Pt, k: number): Pt => ({ x: a.x * k, y: a.y * k });
+export const add = (a: Pt, b: Pt): Pt => ({ x: a.x + b.x, y: a.y + b.y });
+export const sub = (a: Pt, b: Pt): Pt => ({ x: a.x - b.x, y: a.y - b.y });
+export const mul = (a: Pt, k: number): Pt => ({ x: a.x * k, y: a.y * k });
+const dot = (a: Pt, b: Pt) => a.x * b.x + a.y * b.y;
+const len = (a: Pt) => Math.hypot(a.x, a.y);
 
 /** gap left between neighbouring slips, so the tiles read as separate berths */
 export const SLIP_GAP = 2.6;
-/** distance from the dock's shore point to its letter badge */
+/** how far a slip tile starts from the edge of its walkway */
+const SLIP_OFFSET = 1;
+/** distance from a dock's first walkway to its letter badge */
 export const BADGE_OFFSET = 15;
+export const DEFAULT_LIMITS: BoatLimits = { length: 40, beam: 14, draft: 6 };
+export const KEEL_CLEARANCE = 1.5;
 
 export interface WalkGeom {
   walkway: Walkway;
-  /** start and end of the centre line */
   p0: Pt;
   p1: Pt;
+  /** unit vector from end 1 to end 2 */
   dir: Pt;
-  /** unit vector pointing to the walkway's left side on the map */
+  /** unit vector to the walkway's left side, walking from end 1 to end 2 */
   left: Pt;
-  /** absolute angle of the walkway in degrees (0 = east, 90 = south, away from shore) */
+  /** angle of end 1 → end 2 in degrees (0 = right on the map, 90 = down) */
   angle: number;
   length: number;
   width: number;
@@ -35,9 +43,9 @@ export interface PlacedSlip {
   /** `${rowId}:${index}` */
   key: string;
   row: SlipRow;
+  /** slot along the row; slots blocked by another walkway are left out, so numbers can skip slots but slots never shift */
   index: number;
   side: "left" | "right";
-  /** centre of the tile */
   c: Pt;
   /** angle of the tile's long axis, pointing away from the walkway */
   angle: number;
@@ -46,9 +54,9 @@ export interface PlacedSlip {
   W: number;
   number: number;
   label: string;
-  /** the slip record in this place, if there is one yet */
   slip?: Slip;
-  /** axis-aligned box around the tile */
+  /** limits in effect for this slip */
+  limits: BoatLimits;
   box: Rect;
 }
 
@@ -57,41 +65,31 @@ export interface DockShape {
   layout: DockLayout;
   walkways: WalkGeom[];
   slips: PlacedSlip[];
-  /** slips of this dock that have no place in the layout (their row is gone or got shorter) */
-  orphans: Slip[];
-  origin: Pt;
   badge: Pt;
+  center: Pt;
   bbox: Rect;
 }
 
-export const pad2 = (n: number) => String(n).padStart(2, "0");
-export const slipLabel = (dockId: string, n: number) => `${dockId}-${pad2(n)}`;
+export const padNum = (n: number, digits: number) => String(n).padStart(Math.max(1, digits), "0");
 
-export function rowCount(row: SlipRow, walkLength: number) {
+export function defaultNumbering(dockId: string): SlipNumbering {
+  return { scheme: "alternate", prefix: dockId, separator: "-", start: 1, digits: 2, startSide: "right" };
+}
+export const slipLabel = (nb: SlipNumbering, n: number) => `${nb.prefix}${nb.prefix ? nb.separator : ""}${padNum(n, nb.digits)}`;
+
+export function rowSlots(row: SlipRow, walkLength: number) {
   if (!row.fill) return Math.max(0, row.count);
   return Math.max(0, Math.floor((walkLength - row.startGap - row.endGap) / row.slipWidth));
 }
 
-export function walkwayFrames(l: DockLayout): Map<string, WalkGeom> {
-  const out = new Map<string, WalkGeom>();
-  for (const w of l.walkways) {
-    let att: Pt;
-    let angle: number;
-    if (!w.parentId) {
-      att = { x: l.x, y: l.y };
-      angle = l.heading + 90;
-    } else {
-      const p = out.get(w.parentId);
-      if (!p) continue;
-      att = add(p.p0, mul(p.dir, w.at === "end" ? p.length : Math.min(Math.max(0, w.at), p.length)));
-      angle = p.angle + w.turn;
-    }
-    const dir = { x: Math.cos(angle * DEG), y: Math.sin(angle * DEG) };
-    const p0 = add(att, mul(dir, w.centered ? -w.length / 2 : 0));
-    out.set(w.id, { walkway: w, p0, p1: add(p0, mul(dir, w.length)), dir, left: { x: -dir.y, y: dir.x }, angle, length: w.length, width: w.width });
-  }
-  return out;
+export function walkGeom(w: Walkway): WalkGeom {
+  const p0 = { x: w.x1, y: w.y1 }, p1 = { x: w.x2, y: w.y2 };
+  const d = sub(p1, p0);
+  const l = Math.max(0.001, len(d));
+  const dir = mul(d, 1 / l);
+  return { walkway: w, p0, p1, dir, left: { x: dir.y, y: -dir.x }, angle: Math.atan2(dir.y, dir.x) / DEG, length: l, width: w.width };
 }
+export const mid = (f: WalkGeom): Pt => add(f.p0, mul(f.dir, f.length / 2));
 
 function rotBox(c: Pt, angle: number, L: number, W: number): Rect {
   const ca = Math.abs(Math.cos(angle * DEG)), sa = Math.abs(Math.sin(angle * DEG));
@@ -99,9 +97,85 @@ function rotBox(c: Pt, angle: number, L: number, W: number): Rect {
   return { x: c.x - hw, y: c.y - hh, w: hw * 2, h: hh * 2 };
 }
 
-/** Where every slip of a dock goes, numbered in walking order. */
-export function shapeDock(dock: Dock, layout: DockLayout, slips: Slip[]): DockShape {
-  const F = walkwayFrames(layout);
+/* ---------- distances, for snapping and for keeping slips off walkways ---------- */
+
+export function closestOnSegment(p: Pt, a: Pt, b: Pt): { pt: Pt; t: number; d: number } {
+  const ab = sub(b, a);
+  const l2 = dot(ab, ab);
+  const t = l2 ? Math.max(0, Math.min(1, dot(sub(p, a), ab) / l2)) : 0;
+  const pt = add(a, mul(ab, t));
+  return { pt, t, d: len(sub(p, pt)) };
+}
+
+function segsCross(a: Pt, b: Pt, c: Pt, d: Pt) {
+  const o = (p: Pt, q: Pt, r: Pt) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const o1 = o(a, b, c), o2 = o(a, b, d), o3 = o(c, d, a), o4 = o(c, d, b);
+  return o1 * o2 < 0 && o3 * o4 < 0;
+}
+
+function segSegDist(a: Pt, b: Pt, c: Pt, d: Pt) {
+  if (segsCross(a, b, c, d)) return 0;
+  return Math.min(closestOnSegment(a, c, d).d, closestOnSegment(b, c, d).d, closestOnSegment(c, a, b).d, closestOnSegment(d, a, b).d);
+}
+
+/** does a slip tile overlap a walkway (a segment with a width)? */
+function tileHitsWalkway(c: Pt, angle: number, L: number, W: number, f: WalkGeom) {
+  const u = { x: Math.cos(angle * DEG), y: Math.sin(angle * DEG) }, v = { x: -u.y, y: u.x };
+  // shrink the tile a little so a walkway just touching its outer end doesn't count
+  const hl = L / 2 - 0.5, hw = W / 2 - 0.3;
+  const corners = [add(add(c, mul(u, hl)), mul(v, hw)), add(add(c, mul(u, hl)), mul(v, -hw)), add(add(c, mul(u, -hl)), mul(v, -hw)), add(add(c, mul(u, -hl)), mul(v, hw))];
+  const r = f.width / 2;
+  // walkway centre inside the tile
+  const local = (p: Pt) => { const q = sub(p, c); return { x: dot(q, u), y: dot(q, v) }; };
+  for (const p of [f.p0, f.p1, mid(f)]) { const l = local(p); if (Math.abs(l.x) <= hl + r && Math.abs(l.y) <= hw + r) { if (Math.abs(l.x) <= hl && Math.abs(l.y) <= hw) return true; } }
+  for (let i = 0; i < 4; i++) if (segSegDist(corners[i], corners[(i + 1) % 4], f.p0, f.p1) < r) return true;
+  return false;
+}
+
+/** do two slip tiles overlap? (separating axis test, tiles shrunk a little so neighbours may touch) */
+type Tile = { c: Pt; angle: number; L: number; W: number; box: Rect };
+function tilesOverlap(a: Tile, b: Tile) {
+  if (a.box.x > b.box.x + b.box.w || b.box.x > a.box.x + a.box.w || a.box.y > b.box.y + b.box.h || b.box.y > a.box.y + a.box.h) return false;
+  const axes = (t: Tile) => { const u = { x: Math.cos(t.angle * DEG), y: Math.sin(t.angle * DEG) }; return [u, { x: -u.y, y: u.x }]; };
+  const corners = (t: Tile) => {
+    const [u, v] = axes(t);
+    const hl = t.L / 2 - 0.6, hw = t.W / 2 - 0.4;
+    return [add(add(t.c, mul(u, hl)), mul(v, hw)), add(add(t.c, mul(u, hl)), mul(v, -hw)), add(add(t.c, mul(u, -hl)), mul(v, -hw)), add(add(t.c, mul(u, -hl)), mul(v, hw))];
+  };
+  const ca = corners(a), cb = corners(b);
+  for (const ax of [...axes(a), ...axes(b)]) {
+    const pa = ca.map((p) => dot(p, ax)), pb = cb.map((p) => dot(p, ax));
+    if (Math.max(...pa) <= Math.min(...pb) || Math.max(...pb) <= Math.min(...pa)) return false;
+  }
+  return true;
+}
+
+/* ---------- shaping a dock ---------- */
+
+export function limitsOf(dock: Dock): BoatLimits | undefined {
+  return dock.limits;
+}
+
+/** the limits in effect for one slip */
+export function effectiveLimits(dock: Dock, slip: Slip | undefined, row: SlipRow): BoatLimits {
+  const d = dock.limits;
+  const o = slip?.overrides ?? {};
+  return {
+    length: o.length ?? d?.length ?? slip?.length ?? row.slipLength,
+    beam: o.beam ?? d?.beam ?? slip?.width ?? Math.max(6, Math.round(row.slipWidth - 2)),
+    draft: o.draft ?? d?.draft ?? slip?.maxDraft ?? (slip ? slip.depth - KEEL_CLEARANCE : DEFAULT_LIMITS.draft),
+  };
+}
+
+/**
+ * Where every slip of a dock goes, numbered in walking order.
+ * `others`: walkways of the whole marina; a slip slot that one of them crosses is left out, as is one that overlaps
+ * a slip placed before it or one in `avoid` (slips of docks shaped earlier),
+ * unless `keepFilled` and a slip already lives there, which the map uses so no slip ever vanishes.
+ */
+export function shapeDock(dock: Dock, layout: DockLayout, slips: Slip[], others: WalkGeom[] = [], keepFilled = false, avoid: PlacedSlip[] = []): DockShape {
+  const walkways = layout.walkways.map(walkGeom);
+  const F = new Map(walkways.map((f) => [f.walkway.id, f]));
   const byPlace = new Map<string, Slip>();
   for (const s of slips) if (s.rowId != null && s.index != null) byPlace.set(`${s.rowId}:${s.index}`, s);
 
@@ -111,113 +185,167 @@ export function shapeDock(dock: Dock, layout: DockLayout, slips: Slip[]): DockSh
     if (!f) continue;
     const n = mul(f.left, row.side === "left" ? 1 : -1);
     const angle = Math.atan2(n.y, n.x) / DEG;
-    const count = rowCount(row, f.length);
+    const count = rowSlots(row, f.length);
     for (let i = 0; i < count; i++) {
       const slip = byPlace.get(`${row.id}:${i}`);
-      const L = slip?.length ?? row.slipLength;
+      const limits = effectiveLimits(dock, slip, row);
+      const L = limits.length;
       const W = Math.max(4, row.slipWidth - SLIP_GAP);
       const along = row.startGap + i * row.slipWidth + row.slipWidth / 2;
-      const c = add(add(f.p0, mul(f.dir, along)), mul(n, f.width / 2 + 1 + L / 2));
-      placed.push({ key: `${row.id}:${i}`, row, index: i, side: row.side, c, angle, L, W, number: 0, label: "", slip, box: rotBox(c, angle, L, W) });
+      const c = add(add(f.p0, mul(f.dir, along)), mul(n, f.width / 2 + SLIP_OFFSET + L / 2));
+      if (row.hidden?.includes(i)) continue;
+      const box = rotBox(c, angle, L, W);
+      if (!(keepFilled && slip)) {
+        // a slip can't sit on another walkway, or on a slip placed before it
+        if ([...others, ...walkways].some((o) => o.walkway.id !== f.walkway.id && tileHitsWalkway(c, angle, L, W, o))) continue;
+        const me = { c, angle, L, W, box };
+        if (placed.some((q) => tilesOverlap(me, q))) continue;
+        if (!slip && avoid.some((q) => q.key !== `${row.id}:${i}` && tilesOverlap(me, q))) continue;
+      }
+      placed.push({ key: `${row.id}:${i}`, row, index: i, side: row.side, c, angle, L, W, number: 0, label: "", slip, limits, box });
     }
   }
 
   // number in walking order: walkway by walkway, then side by side
-  let num = Math.max(1, Math.round(layout.startAt || 1));
+  const nb = layout.numbering;
+  let num = Math.max(0, Math.round(nb.start));
   for (const w of layout.walkways) {
-    const left = placed.filter((p) => p.row.walkwayId === w.id && p.side === "left");
-    const right = placed.filter((p) => p.row.walkwayId === w.id && p.side === "right");
-    const order = layout.numbering === "alternate"
+    const first = nb.startSide === "left" ? "left" : "right";
+    const left = placed.filter((p) => p.row.walkwayId === w.id && p.side === first);
+    const right = placed.filter((p) => p.row.walkwayId === w.id && p.side !== first);
+    const order = nb.scheme === "alternate"
       ? Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [left[i], right[i]]).flat().filter(Boolean)
-      : [...left, ...right.reverse()];
-    for (const p of order) { p.number = num; p.label = slipLabel(dock.id, num); num++; }
+      : nb.scheme === "downAndBack" ? [...left, ...[...right].reverse()] : [...left, ...right];
+    for (const p of order) {
+      p.number = num;
+      p.label = p.slip?.name?.trim() || slipLabel(nb, num);
+      num++;
+    }
   }
 
-  const keys = new Set(placed.map((p) => p.key));
-  const orphans = slips.filter((s) => s.rowId == null || s.index == null || !keys.has(`${s.rowId}:${s.index}`));
-
-  const walkways = layout.walkways.map((w) => F.get(w.id)).filter((x): x is WalkGeom => !!x);
-  const root = walkways[0];
-  const origin = { x: layout.x, y: layout.y };
-  const badge = root ? add(root.p0, mul(root.dir, -BADGE_OFFSET)) : origin;
-
+  const first = walkways[0];
+  const badge = first ? add(first.p0, mul(first.dir, -BADGE_OFFSET)) : { x: 0, y: 0 };
   let x0 = badge.x - 10, y0 = badge.y - 10, x1 = badge.x + 10, y1 = badge.y + 10;
   const grow = (r: Rect) => { x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); };
-  for (const f of walkways) { grow(rotBox(mid(f), f.angle, f.length + f.width, f.width)); }
+  for (const f of walkways) grow(rotBox(mid(f), f.angle, f.length + f.width, f.width));
   for (const p of placed) grow(p.box);
-  return { dock, layout, walkways, slips: placed, orphans, origin, badge, bbox: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
+  const bbox = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  return { dock, layout, walkways, slips: placed, badge, center: { x: bbox.x + bbox.w / 2, y: bbox.y + bbox.h / 2 }, bbox };
 }
 
-export const mid = (f: WalkGeom): Pt => add(f.p0, mul(f.dir, f.length / 2));
-
 /* ------------------------------------------------------------------ */
-/* Docks saved before the editor existed                               */
+/* Older layouts                                                       */
 /* ------------------------------------------------------------------ */
 
 const LEGACY_SLIP_WIDTH = 16;
 
-/** A straight dock, out from the shore, with today's left and right slips on it. */
-function legacyLayout(dockId: string, slips: Slip[], x: number): { layout: DockLayout; slips: Slip[] } {
-  const left = slips.filter((s) => s.side === "left").sort((a, b) => a.number - b.number);
-  const right = slips.filter((s) => s.side !== "left").sort((a, b) => a.number - b.number);
-  const rows = Math.max(left.length, right.length, 1);
-  const startGap = 6;
-  const walk: Walkway = { id: `${dockId}~w`, at: 0, turn: 0, length: startGap + rows * LEGACY_SLIP_WIDTH + 6, width: 8 };
-  const mk = (side: "left" | "right", list: Slip[]): SlipRow => ({
-    id: `${dockId}~${side === "left" ? "L" : "R"}`, walkwayId: walk.id, side, startGap, endGap: 6,
-    slipWidth: LEGACY_SLIP_WIDTH, slipLength: Math.max(30, ...list.map((s) => s.length)), fill: false, count: list.length,
-  });
-  const lr = mk("left", left), rr = mk("right", right);
-  const placedSlips = [
-    ...left.map((s, i) => ({ ...s, rowId: lr.id, index: i })),
-    ...right.map((s, i) => ({ ...s, rowId: rr.id, index: i })),
-  ];
+/** The first version stored walkways as a tree (parent, turn, length) with the dock's position and heading. */
+interface TreeWalkway { id: string; parentId?: string; at: number | "end"; turn: number; centered?: boolean; length: number; width: number; name?: string }
+interface TreeLayout { x: number; y: number; heading: number; walkways: TreeWalkway[]; rows: SlipRow[]; numbering?: unknown; startAt?: number; shape?: string; locked?: boolean }
+
+function treeToSegments(l: TreeLayout): Walkway[] {
+  const out = new Map<string, { p0: Pt; dir: Pt; angle: number; length: number }>();
+  const res: Walkway[] = [];
+  for (const w of l.walkways) {
+    let att: Pt, angle: number;
+    if (!w.parentId) { att = { x: l.x, y: l.y }; angle = l.heading + 90; }
+    else {
+      const p = out.get(w.parentId);
+      if (!p) continue;
+      att = add(p.p0, mul(p.dir, w.at === "end" ? p.length : Math.min(Math.max(0, w.at), p.length)));
+      angle = p.angle + w.turn;
+    }
+    const dir = { x: Math.cos(angle * DEG), y: Math.sin(angle * DEG) };
+    const p0 = add(att, mul(dir, w.centered ? -w.length / 2 : 0));
+    // child walkways start at the edge of their parent rather than its centre line
+    out.set(w.id, { p0, dir, angle, length: w.length });
+    const p1 = add(p0, mul(dir, w.length));
+    res.push({ id: w.id, name: w.name, x1: r1(p0.x), y1: r1(p0.y), x2: r1(p1.x), y2: r1(p1.y), width: w.width });
+  }
+  return res;
+}
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * Rows in the tree layouts were "left" by the map's view of a walkway pointing away from shore.
+ * Segments use the walker's left, which is the other side, so the rows swap sides.
+ */
+function upgradeTree(dockId: string, l: TreeLayout): DockLayout {
   return {
-    layout: { x, y: 0, heading: 0, walkways: [walk], rows: [lr, rr].filter((r) => r.count > 0 || r.side === "left"), numbering: "alternate", startAt: 1, shape: "Straight" },
-    slips: placedSlips,
+    version: 2,
+    walkways: treeToSegments(l),
+    rows: l.rows.map((r) => ({ ...r, side: r.side === "left" ? "right" : "left" })),
+    numbering: { ...defaultNumbering(dockId), scheme: l.numbering === "downAndBack" ? "downAndBack" : "alternate", start: l.startAt ?? 1 },
+    shape: l.shape,
+    locked: l.locked,
   };
 }
 
-function maxLen(list: Slip[]) { return list.length ? Math.max(...list.map((s) => s.length)) : 30; }
+/** A straight dock running down the map, with today's left and right slips on it. */
+function legacyLayout(dockId: string, slips: Slip[], x: number): { layout: DockLayout; slips: Slip[] } {
+  // "left" slips were drawn on the map's left; walking down the map, that is the walker's right
+  const mapLeft = slips.filter((s) => s.side === "left").sort((a, b) => a.number - b.number);
+  const mapRight = slips.filter((s) => s.side !== "left").sort((a, b) => a.number - b.number);
+  const rows = Math.max(mapLeft.length, mapRight.length, 1);
+  const startGap = 6;
+  const walk: Walkway = { id: `${dockId}~w`, x1: x, y1: 0, x2: x, y2: startGap + rows * LEGACY_SLIP_WIDTH + 6, width: 8 };
+  const mk = (side: "left" | "right", list: Slip[]): SlipRow => ({
+    id: `${dockId}~${side === "right" ? "L" : "R"}`, walkwayId: walk.id, side, startGap, endGap: 6,
+    slipWidth: LEGACY_SLIP_WIDTH, slipLength: Math.max(30, ...list.map((s) => s.length)), fill: false, count: list.length,
+  });
+  const lr = mk("right", mapLeft), rr = mk("left", mapRight);
+  return {
+    layout: { version: 2, walkways: [walk], rows: [lr, rr].filter((r) => r.count > 0), numbering: defaultNumbering(dockId), shape: "Straight" },
+    slips: [...mapLeft.map((s, i) => ({ ...s, rowId: lr.id, index: i, side: "right" as const })), ...mapRight.map((s, i) => ({ ...s, rowId: rr.id, index: i, side: "left" as const }))],
+  };
+}
+
+const maxLen = (list: Slip[]) => (list.length ? Math.max(...list.map((s) => s.length)) : 30);
 
 /**
- * Gives every dock a layout and every slip a place, without saving anything.
- * - Docks without a layout become straight docks, placed side by side to the right of the others.
- * - A slip without a place (for example one added in Settings) joins the end of a row on its dock.
- * - Rows are made long enough to hold every slip they own, so no slip ever disappears from the map.
+ * Gives every dock a current layout and every slip a place, without saving anything.
+ * - Docks without a layout become straight docks side by side, to the right of the others.
+ * - Layouts from the first version of the editor are converted.
+ * - A slip without a place joins the end of a row on its dock, and rows grow to hold every slip they own.
  */
 export function ensureLayouts(docks: Dock[], slips: Slip[]): { docks: Dock[]; slips: Slip[] } {
   const slipsByDock = new Map<string, Slip[]>();
   for (const s of slips) { const l = slipsByDock.get(s.dockId); if (l) l.push(s); else slipsByDock.set(s.dockId, [s]); }
 
+  const upgraded = docks.map((d) => {
+    if (!d.layout) return d;
+    if ((d.layout as DockLayout).version === 2) return d;
+    return { ...d, layout: upgradeTree(d.id, d.layout as unknown as TreeLayout) };
+  });
+
   let right = 30;
-  for (const d of docks) if (d.layout) {
-    const sh = shapeDock(d, d.layout, []);
+  for (const d of upgraded) if (d.layout) {
+    const sh = shapeDock(d, d.layout, slipsByDock.get(d.id) ?? []);
     right = Math.max(right, sh.bbox.x + sh.bbox.w + 30);
   }
 
   const outDocks: Dock[] = [];
   const outSlips: Slip[] = [];
-  for (const d of docks) {
+  for (const d of upgraded) {
     const own = slipsByDock.get(d.id) ?? [];
     if (!d.layout) {
-      const lefts = own.filter((s) => s.side === "left"), rights = own.filter((s) => s.side !== "left");
-      const x = right + maxLen(lefts) + 5;
+      const mapLeft = own.filter((s) => s.side === "left"), mapRight = own.filter((s) => s.side !== "left");
+      const x = right + maxLen(mapLeft) + 5;
       const { layout, slips: placed } = legacyLayout(d.id, own, x);
-      right = x + 5 + maxLen(rights) + 32;
+      right = x + 5 + maxLen(mapRight) + 32;
       outDocks.push({ ...d, layout });
       outSlips.push(...placed);
       continue;
     }
-    // keep every slip of a laid-out dock on the map
     const layout: DockLayout = { ...d.layout, rows: d.layout.rows.map((r) => ({ ...r })), walkways: d.layout.walkways.map((w) => ({ ...w })) };
     const rowsById = new Map(layout.rows.map((r) => [r.id, r]));
     const used = new Map<string, Set<number>>();
+    const take = (rid: string) => used.get(rid) ?? used.set(rid, new Set()).get(rid)!;
     const homeless: Slip[] = [];
     for (const s of own) {
       const r = s.rowId ? rowsById.get(s.rowId) : undefined;
       if (!r || s.index == null || used.get(r.id)?.has(s.index)) { homeless.push(s); continue; }
-      (used.get(r.id) ?? used.set(r.id, new Set()).get(r.id)!).add(s.index);
+      take(r.id).add(s.index);
       outSlips.push(s);
     }
     for (const s of homeless.sort((a, b) => a.number - b.number)) {
@@ -228,41 +356,64 @@ export function ensureLayouts(docks: Dock[], slips: Slip[]): { docks: Dock[]; sl
         r = { id: `${d.id}~${s.side === "left" ? "L" : "R"}`, walkwayId: w.id, side: s.side, startGap: 6, endGap: 6, slipWidth: LEGACY_SLIP_WIDTH, slipLength: s.length, fill: false, count: 0 };
         layout.rows.push(r); rowsById.set(r.id, r);
       }
-      const taken = used.get(r.id) ?? used.set(r.id, new Set()).get(r.id)!;
-      let i = 0; while (taken.has(i)) i++;
-      taken.add(i);
+      const t = take(r.id);
+      let i = 0; while (t.has(i)) i++;
+      t.add(i);
       outSlips.push({ ...s, rowId: r.id, index: i });
     }
-    const F = walkwayFrames(layout);
     for (const r of layout.rows) {
-      const taken = used.get(r.id);
-      if (!taken?.size) continue;
-      const need = Math.max(...taken) + 1;
+      const t = used.get(r.id);
+      if (!t?.size) continue;
+      const need = Math.max(...t) + 1;
       const w = layout.walkways.find((x) => x.id === r.walkwayId);
-      const f = F.get(r.walkwayId);
-      if (!w || !f || rowCount(r, f.length) >= need) continue;
+      if (!w) continue;
+      const f = walkGeom(w);
+      if (rowSlots(r, f.length) >= need) continue;
       r.fill = false; r.count = need;
-      w.length = Math.max(w.length, r.startGap + need * r.slipWidth + r.endGap);
+      const want = r.startGap + need * r.slipWidth + r.endGap;
+      if (want > f.length) { w.x2 = w.x1 + f.dir.x * want; w.y2 = w.y1 + f.dir.y * want; }
     }
     outDocks.push({ ...d, layout });
   }
-  // slips on docks that no longer exist stay in the data but are not drawn
   const dockIds = new Set(docks.map((d) => d.id));
   for (const s of slips) if (!dockIds.has(s.dockId)) outSlips.push(s);
   return { docks: outDocks, slips: outSlips };
 }
 
-/** Every dock shaped, plus the box around the whole marina. */
+/**
+ * Every dock shaped for editing and publishing. Where docks crowd each other, slips that exist keep their place
+ * and new slots that would overlap them (or a new slot of a dock shaped earlier) are left out.
+ */
+export function shapeDocks(docks: Dock[], slips: Slip[]): DockShape[] {
+  const others = allWalkways(docks);
+  const first = docks.map((d) => shapeDock(d, d.layout!, slips, others));
+  const held = new Map(first.map((sh, i) => [i, sh.slips.filter((p) => p.slip)]));
+  const placedNew: PlacedSlip[] = [];
+  return docks.map((d, i) => {
+    const avoid = [...first.flatMap((_, j) => (j === i ? [] : held.get(j)!)), ...placedNew];
+    const sh = shapeDock(d, d.layout!, slips, others, false, avoid);
+    placedNew.push(...sh.slips.filter((p) => !p.slip));
+    return sh;
+  });
+}
+
+/** every walkway of the marina, for keeping slips off walkways */
+export function allWalkways(docks: Dock[]): WalkGeom[] {
+  return docks.flatMap((d) => (d.layout && (d.layout as DockLayout).version === 2 ? d.layout.walkways.map(walkGeom) : []));
+}
+
+/** Every dock shaped as the map shows it, plus the box around the whole marina. */
 export function shapeMarina(docks: Dock[], slips: Slip[]) {
   const ready = ensureLayouts(docks, slips);
   const byDock = new Map<string, Slip[]>();
   for (const s of ready.slips) { const l = byDock.get(s.dockId); if (l) l.push(s); else byDock.set(s.dockId, [s]); }
-  const shapes = ready.docks.map((d) => shapeDock(d, d.layout!, byDock.get(d.id) ?? []));
+  const others = allWalkways(ready.docks);
+  const shapes = ready.docks.map((d) => shapeDock(d, d.layout!, byDock.get(d.id) ?? [], others, true));
   return { shapes, bbox: unionBox(shapes.map((s) => s.bbox)) };
 }
 
 export function unionBox(boxes: Rect[]): Rect {
-  if (!boxes.length) return { x: 0, y: -20, w: 300, h: 200 };
+  if (!boxes.length) return { x: 0, y: 0, w: 300, h: 200 };
   const x0 = Math.min(...boxes.map((b) => b.x)), y0 = Math.min(...boxes.map((b) => b.y));
   const x1 = Math.max(...boxes.map((b) => b.x + b.w)), y1 = Math.max(...boxes.map((b) => b.y + b.h));
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
@@ -276,75 +427,71 @@ let seq = 0;
 export const lid = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 export function newRow(walkwayId: string, side: "left" | "right", o: Partial<SlipRow> = {}): SlipRow {
-  return { id: lid("r"), walkwayId, side, startGap: 4, endGap: 4, slipWidth: 16, slipLength: 36, fill: true, count: 0, ...o };
-}
-export function newWalkway(o: Partial<Walkway> = {}): Walkway {
-  return { id: lid("w"), at: 0, turn: 0, length: 100, width: 8, ...o };
+  return { id: lid("r"), walkwayId, side, startGap: 2, endGap: 2, slipWidth: 16, slipLength: 36, fill: true, count: 0, ...o };
 }
 
 export type TemplateKey = "straight" | "l" | "t" | "u" | "main" | "blank";
 
-export const TEMPLATES: { key: TemplateKey; name: string; desc: string; make: () => Pick<DockLayout, "walkways" | "rows" | "shape"> }[] = [
+/** Each shape is drawn running down the map from (0, 0). Side names here follow the walker. */
+const tw = (id: string, o: Partial<TreeWalkway>): TreeWalkway => ({ id, at: 0, turn: 0, length: 100, width: 8, ...o });
+
+export const TEMPLATES: { key: TemplateKey; name: string; desc: string; make: () => { walkways: TreeWalkway[]; rows: SlipRow[]; shape: string; limits: BoatLimits } }[] = [
   { key: "straight", name: "Straight", desc: "One walkway with slips on both sides", make() {
-    const a = newWalkway({ length: 150 });
-    return { shape: "Straight", walkways: [a], rows: [newRow(a.id, "left", { startGap: 10 }), newRow(a.id, "right", { startGap: 10 })] };
+    const a = tw(lid("w"), { length: 150 });
+    return { shape: "Straight", limits: { length: 36, beam: 14, draft: 6 }, walkways: [a], rows: [newRow(a.id, "left", { startGap: 8 }), newRow(a.id, "right", { startGap: 8 })] };
   } },
   { key: "l", name: "L-shape", desc: "A walkway that turns at the end", make() {
-    const a = newWalkway({ length: 120 });
-    const b = newWalkway({ parentId: a.id, at: "end", turn: -90, length: 110 });
-    return { shape: "L-shape", walkways: [a, b], rows: [
-      newRow(a.id, "left", { startGap: 10, endGap: 8 }), newRow(a.id, "right", { startGap: 10, endGap: 8 }),
-      newRow(b.id, "left", { startGap: 8, slipLength: 40 }), newRow(b.id, "right", { startGap: 46, slipLength: 40 }),
-    ] };
+    const a = tw(lid("w"), { length: 120 });
+    const b = tw(lid("w"), { parentId: a.id, at: "end", turn: -90, length: 110 });
+    return { shape: "L-shape", limits: { length: 38, beam: 14, draft: 6 }, walkways: [a, b], rows: [newRow(a.id, "left", { startGap: 8 }), newRow(a.id, "right", { startGap: 8 }), newRow(b.id, "left"), newRow(b.id, "right")] };
   } },
   { key: "t", name: "T-shape", desc: "A stem with a wide head for big boats", make() {
-    const a = newWalkway({ length: 130 });
-    const b = newWalkway({ parentId: a.id, at: "end", turn: 90, centered: true, length: 150, width: 10 });
-    return { shape: "T-shape", walkways: [a, b], rows: [
-      newRow(a.id, "left", { startGap: 10, endGap: 8 }), newRow(a.id, "right", { startGap: 10, endGap: 8 }),
-      newRow(b.id, "right", { startGap: 3, endGap: 3, slipWidth: 22, slipLength: 55 }),
-    ] };
+    const a = tw(lid("w"), { length: 130 });
+    const b = tw(lid("w"), { parentId: a.id, at: "end", turn: 90, centered: true, length: 150, width: 10 });
+    return { shape: "T-shape", limits: { length: 36, beam: 14, draft: 6 }, walkways: [a, b], rows: [newRow(a.id, "left", { startGap: 8 }), newRow(a.id, "right", { startGap: 8 }), newRow(b.id, "left", { slipWidth: 22, slipLength: 55 })] };
   } },
   { key: "u", name: "U-shape", desc: "Two arms joined by a main walkway", make() {
-    const s = newWalkway({ length: 24 });
-    const h = newWalkway({ parentId: s.id, at: "end", turn: -90, centered: true, length: 170 });
-    const l1 = newWalkway({ parentId: h.id, at: 0, turn: 90, length: 130 });
-    const l2 = newWalkway({ parentId: h.id, at: "end", turn: 90, length: 130 });
-    return { shape: "U-shape", walkways: [s, h, l1, l2], rows: [
-      newRow(l1.id, "left", { startGap: 8 }), newRow(l1.id, "right", { startGap: 8, slipLength: 32 }),
-      newRow(h.id, "left", { startGap: 40, endGap: 40, slipWidth: 15, slipLength: 34 }),
-      newRow(l2.id, "left", { startGap: 8, slipLength: 32 }), newRow(l2.id, "right", { startGap: 8 }),
+    const s = tw(lid("w"), { length: 24 });
+    const h = tw(lid("w"), { parentId: s.id, at: "end", turn: -90, centered: true, length: 170 });
+    const l1 = tw(lid("w"), { parentId: h.id, at: 0, turn: 90, length: 130 });
+    const l2 = tw(lid("w"), { parentId: h.id, at: "end", turn: 90, length: 130 });
+    return { shape: "U-shape", limits: { length: 34, beam: 13, draft: 6 }, walkways: [s, h, l1, l2], rows: [
+      newRow(l1.id, "left"), newRow(l1.id, "right"), newRow(h.id, "right", { slipWidth: 15 }), newRow(l2.id, "left"), newRow(l2.id, "right"),
     ] };
   } },
   { key: "main", name: "Main walkway", desc: "A long walkway with finger docks", make() {
-    const s = newWalkway({ length: 24 });
-    const h = newWalkway({ parentId: s.id, at: "end", turn: -90, centered: true, length: 250, width: 10 });
+    const s = tw(lid("w"), { length: 24 });
+    const h = tw(lid("w"), { parentId: s.id, at: "end", turn: -90, centered: true, length: 250, width: 10 });
     const walkways = [s, h];
     const rows: SlipRow[] = [];
     for (const at of [20, 85, 150, 215]) {
-      const f = newWalkway({ parentId: h.id, at, turn: 90, length: 90, width: 6 });
+      const f = tw(lid("w"), { parentId: h.id, at, turn: 90, length: 90, width: 6 });
       walkways.push(f);
-      rows.push(newRow(f.id, "left", { startGap: 7, slipWidth: 14, slipLength: 26 }), newRow(f.id, "right", { startGap: 7, slipWidth: 14, slipLength: 26 }));
+      rows.push(newRow(f.id, "left", { slipWidth: 14 }), newRow(f.id, "right", { slipWidth: 14 }));
     }
-    return { shape: "Main walkway", walkways, rows };
+    return { shape: "Main walkway", limits: { length: 26, beam: 11, draft: 5 }, walkways, rows };
   } },
   { key: "blank", name: "Just a walkway", desc: "Start empty and add slips yourself", make() {
-    const a = newWalkway({ length: 80 });
-    return { shape: "Custom", walkways: [a], rows: [] };
+    const a = tw(lid("w"), { length: 80 });
+    return { shape: "Custom", limits: { ...DEFAULT_LIMITS }, walkways: [a], rows: [] };
   } },
 ];
 
-export function templateLayout(key: TemplateKey, x: number): DockLayout {
-  const t = TEMPLATES.find((x) => x.key === key)!.make();
-  return { x, y: 0, heading: 0, numbering: "alternate", startAt: 1, ...t };
+/** A shape's layout with its first walkway starting at (x, y), and the dock limits it suggests. */
+export function templateLayout(key: TemplateKey, dockId: string, x: number, y: number): { layout: DockLayout; limits: BoatLimits } {
+  const t = TEMPLATES.find((k) => k.key === key)!.make();
+  const walkways = treeToSegments({ x, y, heading: 0, walkways: t.walkways, rows: t.rows });
+  return { layout: { version: 2, walkways, rows: t.rows, numbering: defaultNumbering(dockId), shape: t.shape }, limits: t.limits };
 }
 
 /** Specs for a slip that a row just created. */
-export function defaultSlip(dockId: string, row: SlipRow, index: number, label: string, number: number, transient: boolean): Slip {
-  const power: Power[] = row.slipLength >= 45 ? ["50A", "100A"] : row.slipLength >= 32 ? ["30A", "50A"] : ["30A"];
+export function defaultSlip(dock: Dock, row: SlipRow, index: number, label: string, number: number): Slip {
+  const lim = dock.limits ?? DEFAULT_LIMITS;
+  const power: Power[] = lim.length >= 45 ? ["50A", "100A"] : lim.length >= 32 ? ["30A", "50A"] : ["30A"];
+  const transient = /guest|transient|visitor/i.test(`${dock.name} ${dock.description}`);
   return {
-    id: label, dockId, number, side: row.side, rowId: row.id, index,
-    length: row.slipLength, width: Math.max(6, Math.round(row.slipWidth - 2)), depth: Math.max(6, Math.round(row.slipLength / 4.5)),
+    id: label, dockId: dock.id, number, side: row.side, rowId: row.id, index,
+    length: lim.length, width: lim.beam, maxDraft: lim.draft, depth: Math.round((lim.draft + KEEL_CLEARANCE) * 10) / 10,
     power, water: true, type: transient ? "transient" : "annual", notes: "",
   };
 }

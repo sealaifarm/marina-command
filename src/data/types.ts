@@ -1,44 +1,60 @@
 export type Power = "30A" | "50A" | "100A";
 
 export interface Dock {
-  id: string; // "A", also the letter in front of its slip numbers
+  id: string; // "A"
   name: string; // "Dock A"
   description: string;
   /** Physical shape, drawn on the map. Docks saved before the layout editor have none and are drawn as a straight dock. */
   layout?: DockLayout;
+  /** largest boat every slip on this dock takes, unless a slip overrides it (ft) */
+  limits?: BoatLimits;
+}
+
+export interface BoatLimits {
+  length: number;
+  beam: number;
+  draft: number;
 }
 
 /*
- * Marina layout. All distances are in feet. The shore runs along the top of the map (y = 0) and water is y > 0.
- * A dock is a small tree of straight walkways; slips sit in rows along the sides of a walkway.
+ * Marina layout. All distances are in feet, in one flat plane for the whole marina (y grows down the map).
+ * A dock is a group of straight walkways that can sit anywhere and at any angle; slips sit in rows
+ * along the sides of a walkway. Walkways that touch are drawn as one connected structure.
  */
 export interface DockLayout {
-  /** where the first walkway leaves the shore */
-  x: number;
-  y: number;
-  /** degrees; 0 points straight out from the shore, positive turns clockwise */
-  heading: number;
+  version: 2;
   walkways: Walkway[];
   rows: SlipRow[];
-  /** "alternate": odd numbers on the left, even on the right. "downAndBack": out along the left side, back along the right. */
-  numbering: "alternate" | "downAndBack";
-  startAt: number;
+  numbering: SlipNumbering;
+  /** a locked dock can't be moved or reshaped by accident */
+  locked?: boolean;
   /** template it started from, for display only */
   shape?: string;
 }
 
+export interface SlipNumbering {
+  /** "alternate": zigzag across the walkway. "downAndBack": out along one side, back along the other. "sequential": all of one side, then all of the other. Both start on `startSide`. */
+  scheme: "alternate" | "downAndBack" | "sequential";
+  /** text before the number, usually the dock letter */
+  prefix: string;
+  separator: string;
+  start: number;
+  /** minimum digits, padded with zeros */
+  digits: number;
+  /** which side the first slip is on, walking from end 1 of each walkway (default right) */
+  startSide?: "left" | "right";
+}
+
 export interface Walkway {
   id: string;
-  /** missing for the first walkway, which starts at the dock's x/y */
-  parentId?: string;
-  /** where it joins its parent, in ft from the parent's start, or at the parent's far end */
-  at: number | "end";
-  /** degrees relative to the parent: 0 continues straight, 90 turns left on the map, -90 turns right */
-  turn: number;
-  /** T-heads: the walkway extends equally both ways from where it joins */
-  centered?: boolean;
-  length: number;
+  name?: string;
+  /** centre line, from end 1 to end 2. Left and right are as seen walking from end 1 to end 2. */
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
   width: number;
+  locked?: boolean;
 }
 
 export interface SlipRow {
@@ -50,11 +66,13 @@ export interface SlipRow {
   endGap: number;
   /** space each slip takes along the walkway, ft */
   slipWidth: number;
-  /** default max boat length for new slips in this row, ft */
+  /** length drawn when neither the slip nor the dock sets a max boat length, ft */
   slipLength: number;
   /** true: as many slips as fit the walkway. false: exactly `count`. */
   fill: boolean;
   count: number;
+  /** slots left empty on purpose (a fuel berth, a gap for a ramp) */
+  hidden?: number[];
 }
 
 export interface Slip {
@@ -73,9 +91,15 @@ export interface Slip {
   statusOverride?: "vacant" | "occupied";
   statusNote?: string;
   notes: string;
-  /** position in the dock layout */
+  /** position in the dock layout: its row and the slot along that row */
   rowId?: string;
   index?: number;
+  /** a name chosen by hand ("Fuel 1"); otherwise the dock's numbering names it */
+  name?: string;
+  /** limits that differ from the dock's; length, width and maxDraft hold the values in effect */
+  overrides?: Partial<BoatLimits>;
+  /** deepest draft this slip takes, ft. Older slips without it use depth minus the keel clearance. */
+  maxDraft?: number;
 }
 
 export interface Customer {

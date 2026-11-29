@@ -1,5 +1,5 @@
 import type { Dock, Slip, State } from "../data/types";
-import { defaultSlip, shapeDock } from "./layout";
+import { defaultSlip, shapeDocks } from "./layout";
 
 /*
  * Turning an edited layout into the marina's real docks and slips.
@@ -26,6 +26,8 @@ export interface PublishPlan {
   removed: Slip[];
   /** slips that would be removed but are still in use */
   blockers: { slip: Slip; reason: string }[];
+  /** slip names used more than once */
+  duplicates: string[];
 }
 
 const ACTIVE = ["Pending", "Confirmed", "Checked in"];
@@ -50,31 +52,36 @@ export function planPublish(state: State, draft: Draft): PublishPlan {
   const docks: Dock[] = [];
   const kept = new Set<string>();
 
-  for (const d of draft.docks) {
+  const shapes = shapeDocks(draft.docks, draft.slips);
+  draft.docks.forEach((d, di) => {
     const { origId, key: _key, ...dock } = d;
     if (origId && origId !== dock.id) dockRenames.set(origId, dock.id);
     docks.push(dock);
-    const sh = shapeDock(dock, dock.layout!, draft.slips);
-    const guest = /guest|transient|visitor/i.test(`${dock.name} ${dock.description}`);
+    const sh = shapes[di];
     for (const p of sh.slips) {
+      const place = { id: p.label, dockId: dock.id, number: p.number, side: p.side, rowId: p.row.id, index: p.index };
+      const specs = { length: p.limits.length, width: p.limits.beam, maxDraft: p.limits.draft };
       if (p.slip && orig.has(p.slip.id)) {
-        const s: Slip = { ...p.slip, id: p.label, dockId: dock.id, number: p.number, side: p.side, rowId: p.row.id, index: p.index };
         if (p.slip.id !== p.label) slipRenames.set(p.slip.id, p.label);
         kept.add(p.slip.id);
-        nextSlips.push(s);
+        nextSlips.push({ ...p.slip, ...place, ...specs });
       } else {
-        const base = p.slip ?? defaultSlip(dock.id, p.row, p.index, p.label, p.number, guest);
-        const s: Slip = { ...base, id: p.label, dockId: dock.id, number: p.number, side: p.side, rowId: p.row.id, index: p.index };
+        const base = p.slip ?? defaultSlip(dock, p.row, p.index, p.label, p.number);
+        const s: Slip = { ...base, ...place, ...specs };
+        if (!p.slip) s.depth = Math.max(s.depth, Math.round((specs.maxDraft + 1.5) * 10) / 10);
         nextSlips.push(s);
         added.push(s);
       }
     }
-  }
+  });
 
   const removed = state.slips.filter((s) => !kept.has(s.id));
   const blockers = removed.map((slip) => ({ slip, reason: slipInUse(state, slip.id) })).filter((b): b is { slip: Slip; reason: string } => !!b.reason);
 
-  return { docks, slips: nextSlips, slipRenames, dockRenames, added, removed, blockers };
+  const seen = new Set<string>(), dup = new Set<string>();
+  for (const x of nextSlips) { if (seen.has(x.id)) dup.add(x.id); seen.add(x.id); }
+
+  return { docks, slips: nextSlips, slipRenames, dockRenames, added, removed, blockers, duplicates: [...dup] };
 }
 
 /** The state after publishing: new docks and slips, and every reference moved to renamed slips and docks. */
@@ -82,7 +89,7 @@ export function applyPlan(s: State, plan: PublishPlan): State {
   const dr = (id: string | null | undefined) => (id ? plan.dockRenames.get(id) ?? id : id);
   // open work on a slip that no longer exists moves to its dock
   const gone = new Set(plan.removed.map((x) => x.id));
-  for (const id of plan.slipRenames.values()) gone.delete(id);
+  for (const x of plan.slips) gone.delete(x.id);
   const anyRename = plan.slipRenames.size > 0 || plan.dockRenames.size > 0 || gone.size > 0;
   const sr = (id: string | null | undefined) => (id ? (gone.has(id) ? null : plan.slipRenames.get(id) ?? id) : id);
   const remap = <T extends object>(list: T[], f: (x: T) => T) => (anyRename ? list.map(f) : list);

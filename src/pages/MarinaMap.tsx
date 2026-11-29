@@ -13,8 +13,6 @@ const PANEL_PX = 532;
 
 const MAP_BG = "#E8F1FA";
 const DOCK_GRAY = "#8F9099";
-const MAP_LAND = "#EEEDE8";
-const MAP_SHORE = "#DCD9CF";
 const TILE_DARK_TEXT = "#1F2A24";
 const TILE: Record<SlipStatus, string> = {
   occupied: "#4A7FEF",
@@ -109,7 +107,7 @@ export default function MarinaMap() {
     anim.current = requestAnimationFrame(step);
   }, [fitAspect]);
 
-  // Whole marina, shore along the top edge
+  // Whole marina
   const topFit = useCallback((): View => {
     const el = wrapRef.current;
     const ar = el ? el.clientWidth / Math.max(1, el.clientHeight) : 2;
@@ -118,8 +116,7 @@ export default function MarinaMap() {
       const h = (full.h - 8) * 1.08;
       return { x: 12, y: 8, w: h * ar, h };
     }
-    const v = fitAspect({ x: 0, y: 0, w: full.w, h: full.h });
-    return { ...v, y: 0 };
+    return fitAspect({ x: 0, y: 0, w: full.w, h: full.h });
   }, [fitAspect, full]);
   const fit = useCallback(() => animateTo(topFit()), [animateTo, topFit]);
 
@@ -360,14 +357,11 @@ export default function MarinaMap() {
           >
             {/* Water */}
             <rect x={-4000} y={-4000} width={layout.width + 8000} height={layout.height + 8000} fill={MAP_BG} onClick={() => !suppressClick.current && selectSlip(null)} />
-            {/* Shore */}
-            <rect x={-4000} y={-4000} width={layout.width + 8000} height={4000 + layout.shoreY} fill={MAP_LAND} pointerEvents="none" />
-            <line x1={-4000} x2={layout.width + 4000} y1={layout.shoreY} y2={layout.shoreY} stroke={MAP_SHORE} strokeWidth={2} pointerEvents="none" />
             {/* Docks: walkways */}
             {layout.dockGeoms.map((d) => (
               <g key={d.dock.id} className={`dock-g ${dockFocus && dockFocus !== d.dock.id ? "dim" : ""}`} pointerEvents="none">
                 {d.walkways.map((w, i) => (
-                  <rect key={i} x={-w.length / 2} y={-w.width / 2} width={w.length} height={w.width} rx={Math.min(5, w.width / 2)} fill={DOCK_GRAY} transform={`translate(${w.cx} ${w.cy}) rotate(${w.angle})`} />
+                  <line key={i} x1={w.x1} y1={w.y1} x2={w.x2} y2={w.y2} stroke={DOCK_GRAY} strokeWidth={w.width} strokeLinecap="round" />
                 ))}
               </g>
             ))}

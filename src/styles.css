@@ -845,7 +845,7 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
 
 /* ---------- MARINA LAYOUT EDITOR ---------- */
 .le {
-  --le-water: #E8F1FA; --le-grid: #CFE0F0; --le-land: #EEEDE8; --le-shore: #DCD9CF;
+  --le-water: #E8F1FA; --le-tile-on: #E6F6EF;
   --le-dock: #8F9099; --le-tile: #FFFFFF; --le-tile-line: #C4C9D2;
   --le-accent: #3FA88B; --le-accent-ink: #0F3D33;
   height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto 1fr; background: var(--bg);
@@ -867,8 +867,37 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
 .le-canvas > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
 .le-canvas > svg:active { cursor: grabbing; }
 .le-lbl { font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-.le-shore-t { fill: #A8A498; font-weight: 700; letter-spacing: .12em; text-anchor: end; pointer-events: none; }
 .le-dock .le-walk, .le-dock .le-badge { cursor: move; }
+.le-dock.locked .le-walk, .le-dock.locked .le-badge { cursor: default; }
+.le-canvas.drawing > svg, .le-canvas.drawing .le-dock .le-walk, .le-canvas.drawing .le-dock .le-slip { cursor: crosshair; }
+.le-walk-name { font-weight: 600; letter-spacing: .02em; opacity: .95; }
+.le-readout { position: absolute; z-index: 4; pointer-events: none; background: var(--ink); color: #fff; font-size: 11.5px; font-weight: 600; padding: 4px 8px; border-radius: 7px; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+.le-sec-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.le-sec-h h3 { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-faint); }
+.le-lock { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 5px 11px 5px 9px; font-size: 12px; font-weight: 600; color: var(--ink-muted); cursor: pointer; flex-shrink: 0; }
+.le-lock svg { width: 14px; height: 14px; }
+.le-lock:hover { border-color: var(--ink-faint); color: var(--ink); }
+.le-lock.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.le-tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--mint); color: var(--mint-ink); white-space: nowrap; border: 0; }
+.le-tag.soft { background: var(--gray-soft); color: var(--ink-faint); }
+.le-tag.link { cursor: pointer; }
+.le-tag.link:hover { text-decoration: underline; }
+.le-text { width: 150px; border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; font: inherit; font-size: 13px; outline: none; background: var(--surface); }
+.le-text:focus { border-color: var(--ink-faint); }
+.le-text:disabled, .le-unit.off { opacity: .55; }
+.le-chips.sm button { padding: 5px 10px; font-size: 12px; }
+.le-seg3 { display: grid !important; grid-template-columns: repeat(3, 1fr); align-self: stretch !important; }
+.le-seg3 button { padding: 6px 4px !important; }
+.le-li { display: flex; align-items: center; }
+.le-li + .le-li { border-top: 1px solid var(--border-soft); }
+.le-li .le-li-main { flex: 1; min-width: 0; }
+
+.le-li .ord { display: flex; flex-direction: column; padding-right: 6px; }
+.le-list .le-li .ord button { padding: 2px 6px; border: 0 !important; color: var(--ink-faint); border-radius: 6px; }
+.le-list .le-li .ord button:hover:not(:disabled) { color: var(--ink); background: var(--gray-soft); }
+.le-list .le-li .ord button:disabled { opacity: .3; cursor: default; }
+.le-li .ord svg { width: 13px; height: 13px; }
+.le-stepper button:disabled { opacity: .35; cursor: default; }
 .le-dock .le-slip { cursor: pointer; }
 .le-dock .le-slip:hover rect { filter: brightness(.97); }
 .le-h-end, .le-h-turn { cursor: grab; }

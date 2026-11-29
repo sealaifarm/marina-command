@@ -20,6 +20,9 @@ export interface SlipMatch {
 export const BEAM_CLEARANCE = 1; // ft each slip needs beyond the boat's beam
 export const DEPTH_CLEARANCE = 1.5; // ft under the keel at low water
 
+/** deepest draft a slip takes */
+export const maxDraftOf = (slip: Slip) => slip.maxDraft ?? slip.depth - DEPTH_CLEARANCE;
+
 export function evaluateSlip(state: State, slip: Slip, boat: BoatSpec, arrival: string, departure: string, excludeResId?: string): SlipMatch {
   const problems: string[] = [];
   const highlights: string[] = [];
@@ -33,7 +36,7 @@ export function evaluateSlip(state: State, slip: Slip, boat: BoatSpec, arrival: 
 
   if (boat.length > slip.length) problems.push(`Too short by ${round(boat.length - slip.length)} ft`);
   if (boat.beam + BEAM_CLEARANCE > slip.width) problems.push(`Too narrow for ${round(boat.beam)} ft beam`);
-  if (boat.draft + DEPTH_CLEARANCE > slip.depth) problems.push(`Too shallow for ${round(boat.draft)} ft draft`);
+  if (boat.draft > maxDraftOf(slip)) problems.push(`Too shallow for ${round(boat.draft)} ft draft`);
 
   const exactPower = slip.power.includes(boat.power);
   if (!exactPower) {
@@ -56,7 +59,7 @@ export function evaluateSlip(state: State, slip: Slip, boat: BoatSpec, arrival: 
   }
   if (spareLen >= 0 && spareLen <= 6) highlights.unshift("Snug fit");
   else if (spareLen > 6) highlights.unshift(`${round(spareLen)} ft extra length`);
-  highlights.push(`${round(slip.depth - boat.draft)} ft under keel`);
+  highlights.push(`${round(maxDraftOf(slip) + DEPTH_CLEARANCE - boat.draft)} ft under keel`);
 
   return { slip, fits: problems.length === 0, free, score, highlights, problems };
 }

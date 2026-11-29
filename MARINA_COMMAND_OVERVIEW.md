@@ -138,7 +138,7 @@ _Naming: the people the marina serves are called **Members** in the app (the Cus
 - Light-blue background.
 - Each dock has a dark letter badge, a gray T-head and a gray stem.
 - Slips are identical rounded tiles on both sides of the stem. Odd numbers are on the left, even on the right.
-- The layout comes from the Marina Layout editor (section 5.10): real dock shapes in feet, slips drawn as long as their max boat length, and the shore along the top. Docks saved before the editor existed are drawn as straight docks until a manager reshapes them.
+- The layout comes from the Marina Layout editor (section 5.10): real dock shapes in feet on open water (no shoreline or buildings), slips drawn as long as their max boat length. Docks saved before the editor existed are drawn as straight docks until a manager reshapes them.
 - Managers see an **Edit layout** button in the toolbar.
 
 **Slip status colors:**
@@ -334,13 +334,19 @@ A minimal list of what staff noticed on dock walks: a flagged issue, a different
 
 ### 5.10 Marina Layout editor (`src/pages/LayoutEditor.tsx`, `src/lib/layout.ts`, `src/lib/layoutPublish.ts`)
 Full screen at `/settings/docks/layout` (managers only). Opened from Settings → Docks & Slips, the map's **Edit layout** button, and **Draw your docks** on a new marina. It covers only the physical layout; statuses, notes and bookings stay in their usual places.
-- **Add a dock** from a shape: Straight, L-shape, T-shape, U-shape, Main walkway (finger docks off a long walkway) or Just a walkway.
-- **Shape it by dragging:** move a dock (5 ft grid), turn it with the round handle (15° steps, Alt for free), drag the end of a walkway to resize it. **+** at a walkway's end adds a walkway: turn left, straight, turn right or T-head.
+- **Walkways are free pieces.** Each is a straight segment with two ends and a width. Docks are groups of walkways, so any layout (straight, L, T, U, finger docks, irregular) can be built.
+  - **Draw a walkway** (pen tool or W): drag on the water. Starting or ending on another walkway joins it and puts the new walkway in that dock; drawing on open water starts a new dock.
+  - **Start from a shape** (D): Straight, L-shape, T-shape, U-shape, Main walkway (finger docks) or Just a walkway.
+  - **Click a dock** to move it (drag) or turn it (round handle, 15° steps). **Click again on a walkway** to move it on its own or drag either end to stretch and turn it. **+** past a free end continues it: turn left, straight, turn right or T-head.
+  - **Connections:** ends snap onto other walkways (their ends or anywhere along them) and a pink ring shows the joint. Moving a walkway brings along the pieces branching off it; a piece joining two walkways stretches. Alt turns snapping off. There is no grid.
+  - Arrow keys nudge (Shift for 10 ft), R turns 15°, Delete removes, Esc steps back.
+- **Slips** fill both sides of every walkway and skip any spot where another walkway or an earlier slip is in the way. Single slips can be removed (and brought back from their walkway).
+- **Locks:** a dock or a single walkway can be locked so it can't be moved or reshaped by accident.
 - **Side panel** with breadcrumbs (Marina › Dock › Walkway › Slip):
-  - Dock: letter, name, walkways, numbering (odd left/even right, or down and back), start number, facing, duplicate, delete.
-  - Walkway: length, width, slips on each side (count stepper, slip width and length, space before the first slip, "fill the walkway"), add a walkway, remove.
-  - Slip: max boat length, beam, depth, shore power, water.
-- **Draft and publish:** changes are a draft kept in this browser until **Publish**. Undo/redo (Ctrl+Z), Preview shows today's statuses on the new shape. Publish lists new, removed and renumbered slips, and is blocked while a removed slip still has a boat or an active booking.
+  - Dock: letter, name, lock, **boat limits** (max length, beam, draft for every slip), **numbering** (zigzag, down and back, or side by side; first slip on the left or right; prefix, separator, first number, digits), walkway list with order (numbers run in this order), duplicate, delete.
+  - Walkway: name, length, width, direction, lock, "number from the other end", slips on each side (count, slip width, space before the first slip, fill, select all), continue from an end, remove.
+  - Slip (or several, with Shift-click): custom name (stays put when numbers around it change), boat limits that override the dock's (with reset), shore power, water, remove.
+- **Draft and publish:** changes are a draft kept in this browser until **Publish**. Undo/redo (Ctrl+Z), Preview shows today's statuses on the new shape. Publish lists new, removed and renamed slips, and is blocked while a removed slip still has a boat or an active booking, or two slips would share a name. Publishing writes each slip's limits in effect to its max length, beam and max draft.
 - **Renumbering is safe:** slip ids are the numbers people see. When a slip's number changes, its boat, reservations, tasks, reports, dock-walk entries, float plans and activity move with it in the same change. Open tasks and reports on a removed slip lose their slip.
 - Keyboard: arrows nudge a dock, R turns it, D adds a dock, Delete removes a walkway, Esc steps back.
 
@@ -393,10 +399,10 @@ All ids are strings. Dates are ISO `YYYY-MM-DD`; timestamps are full ISO strings
 | Entity | Fields |
 |---|---|
 | **MarinaSettings** | name, address, phone, email, checkInTime, checkOutTime, transientRate ($/ft/night), walkReminderDays |
-| **Dock** | id ("A", also the slip-number prefix), name, description, layout? (x, y, heading, walkways[], rows[], numbering, startAt, shape) |
+| **Dock** | id ("A"), name, description, limits? (length, beam, draft), layout? (version 2: walkways[] {id, name?, x1, y1, x2, y2, width, locked?}, rows[] {walkwayId, side, startGap, endGap, slipWidth, fill, count, hidden?}, numbering {scheme, prefix, separator, start, digits, startSide}, locked?, shape) |
 | **Walkway** | id, parentId?, at (ft along parent, or "end"), turn (°), centered? (T-heads), length, width (ft) |
 | **SlipRow** | id, walkwayId, side, startGap, endGap, slipWidth, slipLength, fill, count |
-| **Slip** | id ("A-01"), dockId, number, side (left/right), length, width (max beam), depth, power[] (30A/50A/100A), water, type (annual/transient), maintenance? (reason when unavailable), notes, rowId? + index? (its place in the layout) |
+| **Slip** | id ("A-01"), dockId, number, side (left/right), length, width (max beam), depth, power[] (30A/50A/100A), water, type (annual/transient), maintenance? (reason when unavailable), notes, rowId? + index? (its place in the layout), name? (custom label), overrides? (limits that differ from the dock's), maxDraft? |
 | **Customer** | id, firstName, lastName, phone, email, city, kind (tenant/transient), since, notes |
 | **Boat** | id, name, make, type (Sail/Power/Catamaran/Trawler), year, length, beam, draft, power, registration, ownerId → Customer, slipId → Slip (home slip, null if none), notes |
 | **Reservation** | id, code ("GT-1040"), customerId, boatId, slipId (nullable), arrival, departure, eta ("14:00"), status (Pending/Confirmed/Checked in/Checked out/Cancelled), rate, notes, createdAt |

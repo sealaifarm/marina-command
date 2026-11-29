@@ -1,5 +1,5 @@
 import type { Dock, Slip } from "../data/types";
-import { mid, shapeMarina } from "./layout";
+import { shapeMarina } from "./layout";
 
 /*
  * The Marina Map drawn from the marina layout (see layout.ts).
@@ -21,11 +21,11 @@ export interface SlipGeom extends Rect {
   W: number;
 }
 
-export interface WalkRect { cx: number; cy: number; angle: number; length: number; width: number }
+export interface WalkSeg { x1: number; y1: number; x2: number; y2: number; width: number }
 
 export interface DockGeom {
   dock: Dock;
-  walkways: WalkRect[];
+  walkways: WalkSeg[];
   tag: { x: number; y: number };
   bbox: Rect;
 }
@@ -36,7 +36,7 @@ export function layoutMarina(docks: Dock[], slips: Slip[]) {
   const k = MAP_SCALE;
   const { shapes, bbox } = shapeMarina(docks, slips);
   const ox = -bbox.x * k + MARGIN;
-  const oy = Math.max(0, -bbox.y * k) + MARGIN;
+  const oy = -bbox.y * k + MARGIN;
   const P = (p: { x: number; y: number }) => ({ x: p.x * k + ox, y: p.y * k + oy });
 
   const slipGeoms: SlipGeom[] = [];
@@ -51,19 +51,11 @@ export function layoutMarina(docks: Dock[], slips: Slip[]) {
       });
     }
     const walkways = sh.walkways.map((f) => {
-      const ext = f.walkway.parentId ? f.width / 2 : 0; // joins overlap their parent so corners look solid
-      const c = P(mid(f));
-      return { cx: c.x, cy: c.y, angle: f.angle, length: (f.length + ext * 2) * k, width: f.width * k };
+      const a = P(f.p0), b = P(f.p1);
+      return { x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: f.width * k };
     });
     const b = sh.bbox;
     dockGeoms.push({ dock: sh.dock, walkways, tag: P(sh.badge), bbox: { x: b.x * k + ox - 16, y: b.y * k + oy - 16, w: b.w * k + 32, h: b.h * k + 32 } });
   }
-  return {
-    slipGeoms,
-    dockGeoms,
-    width: bbox.w * k + MARGIN * 2,
-    height: (bbox.y + bbox.h) * k + oy + MARGIN,
-    /** y of the shore line on the map */
-    shoreY: oy,
-  };
+  return { slipGeoms, dockGeoms, width: bbox.w * k + MARGIN * 2, height: bbox.h * k + MARGIN * 2 };
 }
