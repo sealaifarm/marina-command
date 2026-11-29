@@ -17,13 +17,13 @@ export const ACCESS_MODULES: AccessModule[] = [
       { key: "/marina/observations", label: "Observations" },
       { key: "/marina/float-plans", label: "Float Plans" },
       { key: "/marina/tasks", label: "Tasks" },
-      { key: "/marina/customer-reports", label: "Customer Reports" },
+      { key: "/marina/customer-reports", label: "Member Reports" },
     ],
   },
   {
-    key: "customers", label: "Customers",
+    key: "customers", label: "Members",
     pages: [
-      { key: "/customers", label: "Customers" },
+      { key: "/customers", label: "Members" },
       { key: "/customers/boats", label: "Boats" },
       { key: "/customers/leads", label: "Leads" },
       { key: "/customers/contacts", label: "Contacts" },

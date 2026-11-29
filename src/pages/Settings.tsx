@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { Anchor, Check, Lock, Pencil, Plus, QrCode as QrCodeIcon } from "lucide-react";
+import { Anchor, Check, Lock, Pencil, Plus, QrCode as QrCodeIcon, Sailboat, UserPlus } from "lucide-react";
 import { useStore, uid } from "../data/store";
-import type { Dock, Power, Slip, Staff } from "../data/types";
+import type { Boat, Customer, Dock, Power, Slip, Staff } from "../data/types";
 import { slipStatus, STATUS_META } from "../data/selectors";
 import { Avatar, Empty, Field, Modal, PageHead, Pill } from "../components/ui";
 import { isCloud } from "../lib/supabase";
 import { customerPageUrl, QrPanel } from "../components/QrCode";
+import { EditModal } from "../components/EditModal";
+import { boatFields, customerFields } from "../components/details/Records";
 import { timeAgoLc } from "../lib/date";
 import { useMarinas } from "../components/CloudGate";
 import { cancelInvitation, listInvitations, resendInvitation, sendInvitation, type Invitation } from "../data/cloud";
@@ -454,22 +456,73 @@ export function SettingsCustomerPage() {
   if (!state.publicCode) {
     return (
       <>
-        <PageHead title="Customer Page" sub="A QR code your customers scan to report problems or file a float plan." />
-        <div className="card"><Empty icon={<QrCodeIcon />} text="The customer page needs one more database update. Run supabase/migrations/0002_customer_page.sql in Supabase, then refresh." /></div>
+        <PageHead title="Member Page" sub="A QR code your members scan to report problems or file a float plan." />
+        <div className="card"><Empty icon={<QrCodeIcon />} text="The member page needs one more database update. Run supabase/migrations/0002_customer_page.sql in Supabase, then refresh." /></div>
       </>
     );
   }
   return (
     <>
-      <PageHead title="Customer Page" sub="A QR code your customers scan to report problems or file a float plan. No app or login needed." />
+      <PageHead title="Member Page" sub="A QR code your members scan to report problems or file a float plan. No app or login needed." />
       <div className="card card-pad">
         <QrPanel url={customerPageUrl(state.publicCode)} title={state.settings.name} subtitle="Need help or going out?" fileName={`${state.settings.name} QR code`} />
         <div className="qr-what">
-          <div><b>Report a problem</b>Arrives in Marina → Customer Reports.</div>
+          <div><b>Report a problem</b>Arrives in Marina → Member Reports.</div>
           <div><b>Going out on the water</b>Arrives in Marina → Float Plans.</div>
         </div>
       </div>
-      <p className="small muted" style={{ marginTop: 14 }}>Print it for the dock office, gates and restrooms. For a code that fills in a customer's name, boat and slip for them, open the customer and choose QR code.</p>
+      <p className="small muted" style={{ marginTop: 14 }}>Print it for the dock office, gates and restrooms. For a code that fills in a member's name, boat and slip for them, open the member and choose QR code.</p>
+    </>
+  );
+}
+
+export function SettingsMembers() {
+  const { state, add, log, open } = useStore();
+  const [adding, setAdding] = useState<"member" | "boat" | null>(null);
+  const members = [...state.customers].filter((c) => c.kind === "tenant").sort((a, b) => a.lastName.localeCompare(b.lastName));
+  return (
+    <>
+      <PageHead title="Members & Boats" sub="Add members and their boats. Everyone on the team can see them in Members and Boats." />
+      <div className="add-cards">
+        <button className="card add-card" onClick={() => setAdding("member")}>
+          <span className="lc-icon"><UserPlus /></span>
+          <span><b>Add a member</b><span className="small muted">Name, phone and email</span></span>
+        </button>
+        <button className="card add-card" onClick={() => setAdding("boat")} disabled={!members.length}>
+          <span className="lc-icon"><Sailboat /></span>
+          <span><b>Add a boat</b><span className="small muted">{members.length ? "Size, power and who owns it" : "Add a member first"}</span></span>
+        </button>
+      </div>
+      {adding === "member" && (
+        <EditModal
+          title="Add a member"
+          fields={customerFields}
+          initial={{ firstName: "", lastName: "", phone: "", email: "", city: "" }}
+          saveLabel="Add member"
+          onClose={() => setAdding(null)}
+          onSave={(v) => {
+            const c = { id: uid("c"), ...(v as object), kind: "tenant", since: new Date().toISOString().slice(0, 10), notes: "" } as Customer;
+            add("customers", c);
+            log(`Added member ${c.firstName} ${c.lastName}`, { customerId: c.id });
+            open({ type: "customer", id: c.id });
+          }}
+        />
+      )}
+      {adding === "boat" && (
+        <EditModal
+          title="Add a boat"
+          fields={[{ key: "ownerId", label: "Owner", type: "select", span: true, options: members.map((c) => ({ value: c.id, label: `${c.lastName}, ${c.firstName}` })) }, ...boatFields]}
+          initial={{ ownerId: members[0]?.id ?? "", name: "", make: "", type: "Power", year: new Date().getFullYear(), length: "", beam: "", draft: "", power: "30A", registration: "" }}
+          saveLabel="Add boat"
+          onClose={() => setAdding(null)}
+          onSave={(v) => {
+            const b = { id: uid("b"), ...(v as object), slipId: null, notes: "" } as Boat;
+            add("boats", b);
+            log(`Added boat ${b.name}`, { boatId: b.id, customerId: b.ownerId });
+            open({ type: "boat", id: b.id });
+          }}
+        />
+      )}
     </>
   );
 }

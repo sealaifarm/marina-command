@@ -50,7 +50,7 @@ export function GlobalSearch({ mobileOpen, onDone }: { mobileOpen?: boolean; onD
     state.customers
       .filter((c) => `${c.firstName} ${c.lastName} ${c.email} ${c.phone}`.toLowerCase().includes(s))
       .slice(0, 5)
-      .forEach((c) => out.push({ key: `c${c.id}`, group: "Customers", icon: <User />, title: fullName(c), sub: `${c.phone} · ${c.kind === "tenant" ? "Slip holder" : "Guest"}`, go: () => open({ type: "customer", id: c.id }) }));
+      .forEach((c) => out.push({ key: `c${c.id}`, group: "Members", icon: <User />, title: fullName(c), sub: `${c.phone} · ${c.kind === "tenant" ? "Slip holder" : "Guest"}`, go: () => open({ type: "customer", id: c.id }) }));
     state.reservations
       .filter((r) => r.code.toLowerCase().includes(s))
       .slice(0, 3)
@@ -75,7 +75,7 @@ export function GlobalSearch({ mobileOpen, onDone }: { mobileOpen?: boolean; onD
       <input
         value={q}
         autoFocus={mobileOpen}
-        placeholder="Search boats, customers or slips…"
+        placeholder="Search boats, members or slips…"
         onChange={(e) => { setQ(e.target.value); setHl(0); setFocus(true); }}
         onFocus={() => setFocus(true)}
         onBlur={() => { if (mobileOpen && !q) onDone?.(); }}

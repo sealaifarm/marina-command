@@ -101,7 +101,7 @@ There is a sidebar with an icon and name for each module. Clicking a module expa
 | Module | Pages (route) |
 |---|---|
 | **Dashboard** | `/` |
-| **Marina** | Marina Map `/marina/map`, Dock Walks `/marina/dock-walks` (and `/marina/dock-walks/:walkId`), Observations `/marina/observations`, Tasks `/marina/tasks`, Customer Reports `/marina/customer-reports` |
+| **Marina** | Marina Map `/marina/map`, Dock Walks `/marina/dock-walks` (and `/marina/dock-walks/:walkId`), Observations `/marina/observations`, Tasks `/marina/tasks`, Member Reports `/marina/customer-reports` |
 | **Customers** | Customers `/customers`, Boats `/customers/boats`, Leads `/customers/leads`, Contacts `/customers/contacts` |
 | **Reservations** | Reservations `/reservations`, Arrivals `/reservations/arrivals`, Departures `/reservations/departures`, Availability `/reservations/availability` |
 | **Reports** | `/reports` |
@@ -115,6 +115,8 @@ There is a sidebar with an icon and name for each module. Clicking a module expa
 ---
 
 ## 5. Features by module
+
+_Naming: the people the marina serves are called **Members** in the app (the Customers module is labelled Members). Adding members and boats is manager-only, in Settings → Members & Boats. The New reservation form takes the guest's and boat's details directly, and reuses an existing person when the email or phone matches, and an existing boat when the name matches._
 
 ### 5.1 Dashboard
 - Greeting with the date and marina name, plus a "Start a dock walk" button.
@@ -166,7 +168,7 @@ There is a sidebar with an icon and name for each module. Clicking a module expa
   - For a guest: the stay (link) and **Check out** when the departure is due.
 - **Coming up:** upcoming reservations for the slip, with **Check in** when due.
 - **Slip details:** max length, max beam, depth, power, water, and type (annual or guest).
-- **Needs attention** box at the top (red): one row per open task, showing title, status, due date, assignee and High priority. Clicking a row opens that task. A separate "Customer reports" section lists open reports.
+- **Needs attention** box at the top (red): one row per open task, showing title, status, due date, assignee and High priority. Clicking a row opens that task. A separate "Member reports" section lists open reports.
 - **Notes:** editable; saves when you click away.
 - **History:** activity, dock-walk observations, completed tasks and past guest stays.
 - **Actions:** Reserve (if empty), Add task, Unavailable (asks for a reason).
@@ -217,9 +219,9 @@ A minimal list of what staff noticed on dock walks: a flagged issue, a different
 
 ### 5.3c Customer page and QR codes (`src/pages/public/CustomerPage.tsx`)
 - **Public, no login:** `/m/<marina code>`, built for phones with very large buttons. It has two choices:
-  - **Report a problem** → Marina → Customer Reports.
+  - **Report a problem** → Marina → Member Reports.
   - **Going out on the water** (float plan) → Marina → Float Plans.
-- **Marina QR code:** Settings → Customer Page (managers). Download PNG, print a sign, copy or open the link.
+- **Marina QR code:** Settings → Member Page (managers). Download PNG, print a sign, copy or open the link.
 - **Personal QR code:** customer drawer → **QR code**. The link adds a secret `?c=` token, so the page greets the person by name and fills in their boat, slip and phone. If they have a float plan out, an **"I'm back with <boat>"** button appears.
 - **Security:** customers never get database access. `/api/public` checks the marina code (and the personal token), validates and limits every field, and can only add a report or float plan, or mark that customer's own plan as back. A hidden honeypot field filters bots. Personal tokens are random, 32 hex characters.
 - **Database:** `supabase/migrations/0002_customer_page.sql` adds `marinas.public_code` and the `floatPlans` record type.
@@ -236,7 +238,7 @@ A minimal list of what staff noticed on dock walks: a flagged issue, a different
 - **Task drawer:** status (To do, In progress, Done), assignee, due date, priority, location link, the boat in that slip, notes, and "Created from" links. Delete.
 - Completing a task that came from a customer report marks the report Resolved.
 
-### 5.5 Customer Reports
+### 5.5 Member Reports
 - Problems that boaters report, such as electrical, water, dock repair, security, a neighbor's boat or other.
 - **Statuses:** New, then Reviewed, Task created and Resolved.
 - **Cards show:** reporter, time, category, the message, a location chip, and **Create task** or **View task**.
@@ -313,7 +315,7 @@ A minimal list of what staff noticed on dock walks: a flagged issue, a different
   - Arrivals over the next 14 days (bar chart).
   - Occupancy by dock.
   - Tasks in the last 30 days: open, completed, average days to complete.
-  - Customer reports by topic.
+  - Member reports by topic.
 - Read-only. No date range picker and no export yet.
 
 ### 5.9 Settings
@@ -448,7 +450,7 @@ All the rules live in `src/lib/access.ts`.
   - Role defaults:
     - Manager and Office: everything.
     - Dockhand: all of Marina, plus Customers/Boats/Contacts and all of Reservations.
-    - Maintenance: Map, Dock Walks, Observations, Tasks, Customer Reports and Contacts.
+    - Maintenance: Map, Dock Walks, Observations, Tasks, Member Reports and Contacts.
 - **Settings:** managers only. This includes the Users & Access page, where a manager edits each person. There, each module has a switch and each of its pages has an on/off pill. Choosing a role resets the switches to that role's defaults. Managers can't change their own role.
 - **Enforced in the app:**
   - The sidebar shows only allowed modules and pages.
@@ -489,7 +491,7 @@ src/
     SlipPicker.tsx        full slip chooser
     TaskForm.tsx, EditModal.tsx (generic form modal), ui.tsx (pills, modal, fields…)
   pages/
-    Dashboard, MarinaMap, DockWalks, MarinaWork (Tasks + Customer Reports),
+    Dashboard, MarinaMap, DockWalks, MarinaWork (Tasks + Member Reports),
     People (Customers, Boats, Leads, Contacts), Reservations (list, Arrivals,
     Departures, Availability), Reports, Settings
     public/Landing.tsx, public/Login.tsx, public/public.css
@@ -526,7 +528,7 @@ src/
 9. **Dock walk results don't update other records.** For example, finding a different boat doesn't reassign the slip; it only creates a task.
 10. **Single marina only**, although the Fleet plan promises several marinas.
 11. **Reports are basic:** fixed time ranges and no export.
-12. **No customer-facing portal.** Customer reports are logged by staff.
+12. **No customer-facing portal.** Member reports are logged by staff.
 13. **No automated tests.** The local git repository has no commits yet.
 14. **Content to confirm:** the website copy and plan prices were written by Claude and should be reviewed by the owner.
 

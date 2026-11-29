@@ -108,7 +108,7 @@ export function reservationTotal(r: Reservation, boat?: Boat) {
 }
 
 export function money(n: number) {
-  return n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+  return n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: n % 1 ? 2 : 0 });
 }
 
 /* ---------- Dock-walk observations ---------- */

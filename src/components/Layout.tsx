@@ -52,13 +52,13 @@ export function Layout() {
         { to: "/marina/observations", label: "Observations", badge: toReview },
         { to: "/marina/float-plans", label: "Float Plans", badge: overdueFloat },
         { to: "/marina/tasks", label: "Tasks", badge: myOpenTasks, soft: true },
-        { to: "/marina/customer-reports", label: "Customer Reports", badge: newReports },
+        { to: "/marina/customer-reports", label: "Member Reports", badge: newReports },
       ],
     },
     {
-      key: "customers", label: "Customers", icon: <Users />, to: "/customers",
+      key: "customers", label: "Members", icon: <Users />, to: "/customers",
       subs: [
-        { to: "/customers", label: "Customers" },
+        { to: "/customers", label: "Members" },
         { to: "/customers/boats", label: "Boats" },
         { to: "/customers/leads", label: "Leads" },
         { to: "/customers/contacts", label: "Contacts" },
@@ -79,8 +79,9 @@ export function Layout() {
       subs: [
         { to: "/settings", label: "Marina" },
         { to: "/settings/docks", label: "Docks & Slips" },
+        { to: "/settings/members", label: "Members & Boats" },
         { to: "/settings/users", label: "Users & Access" },
-        { to: "/settings/customer-page", label: "Customer Page" },
+        { to: "/settings/customer-page", label: "Member Page" },
         { to: "/settings/preferences", label: "Preferences" },
       ],
     },

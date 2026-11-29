@@ -16,7 +16,7 @@ import Login, { ForgotPassword, Join, ResetPassword } from "./pages/public/Login
 import { CloudGate, Splash } from "./components/CloudGate";
 import { isCloud } from "./lib/supabase";
 import { useSession } from "./lib/auth";
-import { SettingsCustomerPage, SettingsDocks, SettingsMarina, SettingsPreferences, SettingsUsers } from "./pages/Settings";
+import { SettingsCustomerPage, SettingsDocks, SettingsMembers, SettingsMarina, SettingsPreferences, SettingsUsers } from "./pages/Settings";
 
 export default function App() {
   return (
@@ -54,6 +54,7 @@ export default function App() {
             <Route path="settings/users" element={<SettingsUsers />} />
             <Route path="settings/preferences" element={<SettingsPreferences />} />
             <Route path="settings/customer-page" element={<SettingsCustomerPage />} />
+            <Route path="settings/members" element={<SettingsMembers />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
           </Route>

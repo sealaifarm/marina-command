@@ -8,12 +8,12 @@ import { useSession } from "../../lib/auth";
 import "./public.css";
 
 const FEATURES = [
-  { icon: <MapIcon />, title: "Live marina map", text: "See every dock and slip in color. Tap a slip to see the boat, the customer and what is coming next." },
+  { icon: <MapIcon />, title: "Live marina map", text: "See every dock and slip in color. Tap a slip to see the boat, the member and what is coming next." },
   { icon: <CalendarCheck />, title: "Reservations", text: "Book a slip in a few taps. Marina Command suggests the best fit for the boat and the dates." },
   { icon: <Anchor />, title: "Arrivals and departures", text: "Today's comings and goings in one list. Check boats in and out with a single button." },
   { icon: <ClipboardCheck />, title: "Dock walks", text: "Walk the docks with your phone and mark each slip as you go. Problems turn into tasks on the spot." },
-  { icon: <Wrench />, title: "Tasks and customer reports", text: "Give work to your team, track what's done, and answer boaters' reports before they become complaints." },
-  { icon: <Users />, title: "Customers, boats and leads", text: "Every boater, boat, contract and conversation in one place, including the people waiting for a slip." },
+  { icon: <Wrench />, title: "Tasks and member reports", text: "Give work to your team, track what's done, and answer boaters' reports before they become complaints." },
+  { icon: <Users />, title: "Members, boats and leads", text: "Every boater, boat, contract and conversation in one place, including the people waiting for a slip." },
   { icon: <BarChart3 />, title: "Reports", text: "Occupancy, revenue and arrivals at a glance, ready to share with owners and managers." },
   { icon: <Smartphone />, title: "Works on any device", text: "Office computer, tablet in the dock house or phone on the pier. Nothing to install." },
 ];
@@ -26,18 +26,18 @@ const BENEFITS = [
 
 const STEPS = [
   { title: "Add your docks", text: "Draw your docks and slips once. We'll help you bring in your current layout." },
-  { title: "Bring in your boaters", text: "Import customers, boats and contracts from a spreadsheet, or add them as you go." },
+  { title: "Bring in your boaters", text: "Import members, boats and contracts from a spreadsheet, or add them as you go." },
   { title: "Run your day", text: "Open the map each morning. Arrivals, tasks and reports are waiting for you." },
 ];
 
 const PLANS = [
   {
     name: "Harbor", monthly: 149, blurb: "For small marinas getting organized.", slips: "Up to 75 slips",
-    items: ["Marina map and reservations", "Arrivals and departures", "Customers and boats", "3 staff accounts", "Email support"],
+    items: ["Marina map and reservations", "Arrivals and departures", "Members and boats", "3 staff accounts", "Email support"],
   },
   {
     name: "Marina", monthly: 299, blurb: "For busy marinas with a full team.", slips: "Up to 300 slips", popular: true,
-    items: ["Everything in Harbor", "Dock walks and tasks", "Customer reports and leads", "Unlimited staff accounts", "Reports and exports", "Phone support"],
+    items: ["Everything in Harbor", "Dock walks and tasks", "Member reports and leads", "Unlimited staff accounts", "Reports and exports", "Phone support"],
   },
   {
     name: "Fleet", monthly: null, blurb: "For groups running several marinas.", slips: "Unlimited slips",
@@ -46,9 +46,9 @@ const PLANS = [
 ];
 
 const FAQS = [
-  { q: "How long does it take to get started?", a: "Most marinas are up and running in an afternoon. Add your docks and slips, bring in your customers, and you're ready to take reservations." },
+  { q: "How long does it take to get started?", a: "Most marinas are up and running in an afternoon. Add your docks and slips, bring in your members, and you're ready to take reservations." },
   { q: "Do my staff need training?", a: "No. Marina Command is built for people who don't like computers. If they can send a text message, they can use it." },
-  { q: "Can I bring in my existing customer list?", a: "Yes. Upload a spreadsheet of customers and boats and we'll match them up. On the Fleet plan we do the import for you." },
+  { q: "Can I bring in my existing member list?", a: "Yes. Upload a spreadsheet of members and boats and we'll match them up. On the Fleet plan we do the import for you." },
   { q: "Does it work on phones and tablets?", a: "Yes. It works in any modern web browser, so your dock team can use it on the pier and your office can use it at the desk." },
   { q: "What happens after the free trial?", a: "Pick the plan that fits your marina. If it's not for you, simply stop. We never ask for a card to start the trial." },
   { q: "Can I change plans later?", a: "Any time. Move up or down as your marina grows, and we'll adjust your bill straight away." },

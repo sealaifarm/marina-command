@@ -101,7 +101,7 @@ export default function Dashboard() {
         {can("/marina/customer-reports") && (
         <button className={`stat ${newReports.length ? "red" : ""}`} onClick={() => nav("/marina/customer-reports")}>
           <div className="num">{newReports.length}</div>
-          <div className="lbl">New customer reports</div>
+          <div className="lbl">New member reports</div>
           <div className="hint">{newReports.length ? "Waiting for review" : "All reviewed"}</div>
         </button>
         )}

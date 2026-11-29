@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import { Mail, Phone, Plus, Sailboat, Search, UserRound, Users } from "lucide-react";
 import { useStore, uid } from "../data/store";
-import type { Boat, Contact, Customer, Lead, LeadStatus } from "../data/types";
+import type { Boat, Contact, Lead, LeadStatus } from "../data/types";
 import { byId, fullName } from "../data/selectors";
 import { relDay, today } from "../lib/date";
 import { Avatar, Empty, LeadPill, PageHead, Pill, SlipChip } from "../components/ui";
 import { EditModal } from "../components/EditModal";
-import { boatFields, contactFields, customerFields, leadFields } from "../components/details/Records";
+import { contactFields, leadFields } from "../components/details/Records";
 
 function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return (
@@ -19,80 +19,57 @@ function SearchBox({ value, onChange, placeholder }: { value: string; onChange: 
 
 /* ================= CUSTOMERS ================= */
 export function CustomersPage() {
-  const { state, open, add, log } = useStore();
-  const [f, setF] = useState<"all" | "tenant" | "transient">("all");
+  const { state, open } = useStore();
   const [q, setQ] = useState("");
-  const [adding, setAdding] = useState(false);
+  const members = useMemo(() => state.customers.filter((c) => c.kind === "tenant"), [state.customers]);
   const rows = useMemo(() => {
     const s = q.toLowerCase().trim();
-    return state.customers
-      .filter((c) => f === "all" || c.kind === f)
+    return members
       .filter((c) => {
         if (!s) return true;
         const boats = state.boats.filter((b) => b.ownerId === c.id).map((b) => `${b.name} ${b.slipId ?? ""}`).join(" ");
         return `${fullName(c)} ${c.phone} ${c.email} ${c.city} ${boats}`.toLowerCase().includes(s);
       })
       .sort((a, b) => a.lastName.localeCompare(b.lastName));
-  }, [state, f, q]);
+  }, [members, state.boats, q]);
 
   return (
     <>
-      <PageHead title="Customers" sub={`${state.customers.filter((c) => c.kind === "tenant").length} slip holders and ${state.customers.filter((c) => c.kind === "transient").length} guests`} actions={<button className="btn primary" onClick={() => setAdding(true)}><Plus />Add customer</button>} />
+      <PageHead title="Members" sub={`${members.length} members`} />
       <div className="filters">
-        {([["all", "All"], ["tenant", "Slip holders"], ["transient", "Guests"]] as const).map(([k, l]) => (
-          <button key={k} className={`pill ${f === k ? "active" : ""}`} onClick={() => setF(k)}>{l} <span className="count">{k === "all" ? state.customers.length : state.customers.filter((c) => c.kind === k).length}</span></button>
-        ))}
-        <span className="spacer" />
         <SearchBox value={q} onChange={setQ} placeholder="Name, phone, boat or slip" />
       </div>
       <div className="table-wrap">
         <div className="table-scroll">
-          <table style={{ minWidth: 760 }}>
-            <thead><tr><th>Customer</th><th className="hide-sm">Contact</th><th className="hide-sm">Boats</th><th>Slip</th><th className="hide-sm">Type</th></tr></thead>
+          <table style={{ minWidth: 680 }}>
+            <thead><tr><th>Member</th><th className="hide-sm">Contact</th><th className="hide-sm">Boats</th><th>Slip</th></tr></thead>
             <tbody>
               {rows.map((c) => {
                 const boats = state.boats.filter((b) => b.ownerId === c.id);
-                const slips = [...boats.map((b) => b.slipId).filter(Boolean), ...state.reservations.filter((r) => r.customerId === c.id && r.status === "Checked in").map((r) => r.slipId)].filter(Boolean) as string[];
+                const slips = boats.map((b) => b.slipId).filter(Boolean) as string[];
                 return (
                   <tr key={c.id} onClick={() => open({ type: "customer", id: c.id })}>
                     <td><div className="cell-person"><Avatar name={fullName(c)} /><div><div className="cell-main">{fullName(c)}</div><div className="cell-sub">{c.city}</div></div></div></td>
                     <td className="hide-sm"><div>{c.phone}</div><div className="cell-sub">{c.email}</div></td>
                     <td className="hide-sm">{boats.length ? boats.map((b) => <span key={b.id} className="tag">{b.name}</span>) : <span className="faint">—</span>}</td>
-                    <td>{slips.length ? slips.map((s) => <span key={s} style={{ marginRight: 4 }}><SlipChip slipId={s} /></span>) : <span className="faint">—</span>}</td>
-                    <td className="hide-sm"><Pill cls={c.kind === "tenant" ? "sp-dark" : "sp-blue"} plain>{c.kind === "tenant" ? "Slip holder" : "Guest"}</Pill></td>
+                    <td>{slips.length ? slips.map((sl) => <span key={sl} style={{ marginRight: 4 }}><SlipChip slipId={sl} /></span>) : <span className="faint">—</span>}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
-        {rows.length === 0 && <Empty icon={<Users />} text="No customers match." />}
+        {rows.length === 0 && <Empty icon={<Users />} text={members.length ? "No members match." : "No members yet. A manager can add them in Settings → Members & Boats."} />}
       </div>
-      {adding && (
-        <EditModal
-          title="Add customer"
-          fields={customerFields}
-          initial={{ firstName: "", lastName: "", phone: "", email: "", city: "", kind: "tenant" }}
-          saveLabel="Add customer"
-          onClose={() => setAdding(false)}
-          onSave={(v) => {
-            const c = { id: uid("c"), ...(v as object), since: today(), notes: "" } as Customer;
-            add("customers", c);
-            log(`Added customer ${fullName(c)}`, { customerId: c.id });
-            open({ type: "customer", id: c.id });
-          }}
-        />
-      )}
     </>
   );
 }
 
 /* ================= BOATS ================= */
 export function BoatsPage() {
-  const { state, open, add, log } = useStore();
+  const { state, open } = useStore();
   const [f, setF] = useState<"all" | "home" | "visiting" | "away">("all");
   const [q, setQ] = useState("");
-  const [adding, setAdding] = useState(false);
   const visiting = new Map(state.reservations.filter((r) => r.status === "Checked in").map((r) => [r.boatId, r.slipId]));
   const cat = (b: Boat) => (b.slipId ? "home" : visiting.has(b.id) ? "visiting" : "away");
   const rows = state.boats
@@ -107,7 +84,7 @@ export function BoatsPage() {
 
   return (
     <>
-      <PageHead title="Boats" sub="Every boat, its owner and where it is." actions={<button className="btn primary" onClick={() => setAdding(true)}><Plus />Add boat</button>} />
+      <PageHead title="Boats" sub="Every boat, its owner and where it is." />
       <div className="filters">
         {labels.map(([k, l]) => <button key={k} className={`pill ${f === k ? "active" : ""}`} onClick={() => setF(k)}>{l} <span className="count">{k === "all" ? state.boats.length : state.boats.filter((b) => cat(b) === k).length}</span></button>)}
         <span className="spacer" />
@@ -136,24 +113,6 @@ export function BoatsPage() {
         </div>
         {rows.length === 0 && <Empty icon={<Sailboat />} text="No boats match." />}
       </div>
-      {adding && (
-        <EditModal
-          title="Add boat"
-          fields={[
-            { key: "ownerId", label: "Owner", type: "select", span: true, options: [...state.customers].sort((a, b) => a.lastName.localeCompare(b.lastName)).map((c) => ({ value: c.id, label: `${c.lastName}, ${c.firstName}` })) },
-            ...boatFields,
-          ]}
-          initial={{ ownerId: [...state.customers].sort((a, b) => a.lastName.localeCompare(b.lastName))[0]?.id ?? "", name: "", make: "", type: "Power", year: new Date().getFullYear(), length: "", beam: "", draft: "", power: "30A", registration: "" }}
-          saveLabel="Add boat"
-          onClose={() => setAdding(false)}
-          onSave={(v) => {
-            const b = { id: uid("b"), ...(v as object), slipId: null, notes: "" } as Boat;
-            add("boats", b);
-            log(`Added boat ${b.name}`, { boatId: b.id, customerId: b.ownerId });
-            open({ type: "boat", id: b.id });
-          }}
-        />
-      )}
     </>
   );
 }

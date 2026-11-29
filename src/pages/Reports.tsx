@@ -100,7 +100,7 @@ export default function ReportsPage() {
           </div>
         </div>
         <div className="card card-pad">
-          <h2 className="report-h">Customer reports by topic</h2>
+          <h2 className="report-h">Member reports by topic</h2>
           <HBars rows={catRows} />
         </div>
       </div>

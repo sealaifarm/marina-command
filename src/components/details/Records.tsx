@@ -20,8 +20,7 @@ export const customerFields: FieldDef[] = [
   { key: "lastName", label: "Last name", required: true },
   { key: "phone", label: "Phone", type: "tel" },
   { key: "email", label: "Email", type: "email" },
-  { key: "city", label: "Home port / city" },
-  { key: "kind", label: "Type", type: "select", options: [{ value: "tenant", label: "Slip holder" }, { value: "transient", label: "Guest" }] },
+  { key: "city", label: "Home port / city", span: true },
 ];
 
 export const boatFields: FieldDef[] = [
@@ -41,10 +40,10 @@ export function CustomerHeader({ id }: { id: string }) {
   const c = byId(state.customers, id)!;
   return (
     <>
-      <div className="eyebrow">Customer</div>
+      <div className="eyebrow">Member</div>
       <h2>{fullName(c)}</h2>
       <div className="meta-row">
-        <span className={`status-pill plain ${c.kind === "tenant" ? "sp-dark" : "sp-blue"}`}>{c.kind === "tenant" ? "Slip holder" : "Guest"}</span>
+        <span className={`status-pill plain ${c.kind === "tenant" ? "sp-dark" : "sp-blue"}`}>{c.kind === "tenant" ? "Member" : "Guest"}</span>
         <span className="small muted">{c.city}</span>
       </div>
     </>
@@ -54,8 +53,6 @@ export function CustomerHeader({ id }: { id: string }) {
 export function CustomerBody({ id }: { id: string }) {
   const { state, update } = useStore();
   const go = useGo(true);
-  const [addBoat, setAddBoat] = useState(false);
-  const { add, log } = useStore();
   const c = byId(state.customers, id);
   if (!c) return null;
   const boats = state.boats.filter((b) => b.ownerId === c.id);
@@ -72,13 +69,13 @@ export function CustomerBody({ id }: { id: string }) {
         <div className="d-grid">
           <DField label="Phone" value={c.phone} />
           <DField label="Email" value={c.email} span />
-          <DField label="Customer since" value={fmtDate(c.since, { year: true })} />
+          <DField label="Member since" value={fmtDate(c.since, { year: true })} />
           <DField label="Home port" value={c.city} />
         </div>
         <ContactButtons phone={c.phone} email={c.email} />
       </div>
       <div className="d-section">
-        <h3>Boats <button className="link" onClick={() => setAddBoat(true)}>+ Add boat</button></h3>
+        <h3>Boats</h3>
         {boats.length === 0 && <div className="empty-inline" style={{ paddingTop: 0 }}>No boats yet.</div>}
         {boats.map((b) => {
           const guestSlip = state.reservations.find((r) => r.boatId === b.id && r.status === "Checked in")?.slipId;
@@ -103,20 +100,6 @@ export function CustomerBody({ id }: { id: string }) {
         <h3>History</h3>
         <History rows={history} empty="No activity yet." />
       </div>
-      {addBoat && (
-        <EditModal
-          title={`Add boat for ${c.firstName}`}
-          fields={boatFields}
-          initial={{ name: "", make: "", type: "Power", year: new Date().getFullYear(), length: "", beam: "", draft: "", power: "30A", registration: "" }}
-          saveLabel="Add boat"
-          onClose={() => setAddBoat(false)}
-          onSave={(v) => {
-            const b: Boat = { id: uid("b"), ...(v as unknown as Omit<Boat, "id" | "ownerId" | "slipId" | "notes">), ownerId: c.id, slipId: null, notes: "" };
-            add("boats", b);
-            log(`Added boat ${b.name}`, { customerId: c.id, boatId: b.id });
-          }}
-        />
-      )}
     </>
   );
 }
@@ -146,7 +129,7 @@ export function CustomerActions({ id }: { id: string }) {
           <div style={{ height: 22 }} />
         </Modal>
       )}
-      {edit && <EditModal title="Edit customer" fields={customerFields} initial={c as unknown as Record<string, unknown>} onClose={() => setEdit(false)} onSave={(v) => update("customers", c.id, v as Partial<Customer>)} />}
+      {edit && <EditModal title="Edit member" fields={customerFields} initial={c as unknown as Record<string, unknown>} onClose={() => setEdit(false)} onSave={(v) => update("customers", c.id, v as Partial<Customer>)} />}
     </>
   );
 }
@@ -432,7 +415,7 @@ export function TaskBody({ id }: { id: string }) {
       {(report || walk) && (
         <div className="d-section">
           <h3>Created from</h3>
-          {report && <LinkCard icon={<AlertTriangle />} title={`Customer report from ${report.reporterName}`} sub={report.message} onClick={() => go({ type: "report", id: report.id })} />}
+          {report && <LinkCard icon={<AlertTriangle />} title={`Member report from ${report.reporterName}`} sub={report.message} onClick={() => go({ type: "report", id: report.id })} />}
           {walk && <LinkCard icon={<Footprints />} title={`Dock walk on Dock ${walk.dockId}`} sub={`${byId(state.staff, walk.staffId)?.name} · ${timeAgo(walk.startedAt)}`} />}
         </div>
       )}
@@ -473,7 +456,7 @@ export function ReportHeader({ id }: { id: string }) {
   const r = byId(state.reports, id)!;
   return (
     <>
-      <div className="eyebrow">Customer report · {r.category}</div>
+      <div className="eyebrow">Member report · {r.category}</div>
       <h2>{r.reporterName}</h2>
       <div className="meta-row"><ReportPill s={r.status} /><span className="small muted">{timeAgo(r.createdAt)}</span></div>
     </>
@@ -634,13 +617,13 @@ export function LeadActions({ id }: { id: string }) {
       add("boats", { id: uid("b"), name: l.boat, make: l.boat, type: "Power", year: new Date().getFullYear(), length: len, beam: Math.round(len * 0.32 * 10) / 10, draft: 4, power: len >= 40 ? "50A" : "30A", registration: "", ownerId: c.id, slipId: null, notes: "" });
     }
     update("leads", l.id, { status: "Won" });
-    log(`Converted lead ${l.name} to customer`, { customerId: c.id });
-    toast(`${l.name} added as a customer`);
+    log(`Converted lead ${l.name} to member`, { customerId: c.id });
+    toast(`${l.name} added as a member`);
     open({ type: "customer", id: c.id });
   };
   return (
     <>
-      {l.status !== "Won" && <button className="btn primary" onClick={convert}><UserPlus />Make customer</button>}
+      {l.status !== "Won" && <button className="btn primary" onClick={convert}><UserPlus />Make member</button>}
       <button className="btn" onClick={() => setEdit(true)}><Pencil />Edit</button>
       <button className="btn ghost push" onClick={() => setDel(true)}><Trash2 />Delete</button>
       {edit && <EditModal title="Edit lead" fields={leadFields} initial={l as unknown as Record<string, unknown>} onClose={() => setEdit(false)} onSave={(v) => update("leads", l.id, v)} />}

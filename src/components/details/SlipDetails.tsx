@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, CalendarCheck, CalendarPlus, ChevronRight, Info, ClipboardList, LogIn, LogOut, MessageSquareWarning, Sailboat, User, Wrench } from "lucide-react";
+import { AlertTriangle, CalendarCheck, CalendarPlus, ChevronRight, Info, ClipboardList, LogIn, LogOut, MessageSquareWarning, Sailboat, User, Ban } from "lucide-react";
 import { useStore } from "../../data/store";
 import {
   byId, fullName, money, nextArrival, occupant, openTasksForSlip, reservationTotal, slipStatus, STATUS_META, walkEntryHasProblem,
@@ -60,7 +60,7 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
     <>
       {slip.maintenance && (
         <div className="alert red">
-          <Wrench />
+          <Ban />
           <div className="grow"><b>Unavailable.</b> {slip.maintenance !== "Unavailable" ? slip.maintenance : ""}</div>
           <button className="btn sm" onClick={() => { update("slips", slip.id, { maintenance: undefined }); log(`Made slip ${slip.id} available again`, { slipId: slip.id }); }}>Make available</button>
         </div>
@@ -163,7 +163,7 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
 
       {reports.length > 0 && (
         <div className="d-section">
-          <h3>Customer reports</h3>
+          <h3>Member reports</h3>
           {reports.map((r) => (
             <LinkCard key={r.id} icon={<MessageSquareWarning />} title={`${r.category} · ${r.reporterName}`} sub={r.message} onClick={() => go({ type: "report", id: r.id })} />
           ))}
@@ -199,7 +199,7 @@ export function SlipActions({ slipId }: { slipId: string }) {
       )}
       <button className="btn" onClick={() => ui.newTask({ slipId: slip.id })}><ClipboardList />Add task</button>
       {!slip.maintenance && !arriving && (
-        <button className="btn ghost push" onClick={() => setOos(true)}><Wrench />Mark unavailable</button>
+        <button className="btn ghost push" onClick={() => setOos(true)}><Ban />Mark unavailable</button>
       )}
       {oos && (
         <Modal

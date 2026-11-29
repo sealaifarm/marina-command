@@ -1,11 +1,11 @@
-import { useMemo, useRef, useState } from "react";
-import { AlertTriangle, Plus, Sailboat, User, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertTriangle, Sailboat, User, X } from "lucide-react";
 import { useStore, uid } from "../data/store";
 import type { Boat, Customer, Power, Reservation } from "../data/types";
 import { byId, fullName, money } from "../data/selectors";
 import { addDays, nights, nowISO, today } from "../lib/date";
 import { evaluateSlip } from "../lib/recommend";
-import { Field, Modal, useClickOutside } from "./ui";
+import { Field, Modal } from "./ui";
 import { RecommendCard, SlipPicker, useSlipMatches } from "./SlipPicker";
 
 export interface ResPrefill {
@@ -22,11 +22,15 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
   const editing = prefill.editId ? byId(state.reservations, prefill.editId) : undefined;
   const initialBoat = editing ? byId(state.boats, editing.boatId) : prefill.boatId ? byId(state.boats, prefill.boatId) : undefined;
 
-  const [customerId, setCustomerId] = useState<string | null>(editing?.customerId ?? prefill.customerId ?? initialBoat?.ownerId ?? null);
-  const [newGuest, setNewGuest] = useState({ firstName: "", lastName: "", phone: "", email: "" });
-  const [guestMode, setGuestMode] = useState<"existing" | "new">("existing");
-  const [boatId, setBoatId] = useState<string | null>(initialBoat?.id ?? null);
-  const [newBoat, setNewBoat] = useState<{ name: string; make: string; length: string; beam: string; draft: string; power: Power }>({ name: "", make: "", length: "", beam: "", draft: "", power: "30A" });
+  const startCustomer = editing ? byId(state.customers, editing.customerId) : byId(state.customers, prefill.customerId ?? initialBoat?.ownerId);
+  const startBoat = initialBoat ?? (startCustomer ? state.boats.find((b) => b.ownerId === startCustomer.id) : undefined);
+  const [guest, setGuest] = useState({
+    firstName: startCustomer?.firstName ?? "", lastName: startCustomer?.lastName ?? "", phone: startCustomer?.phone ?? "", email: startCustomer?.email ?? "",
+  });
+  const [newBoat, setNewBoat] = useState<{ name: string; make: string; length: string; beam: string; draft: string; power: Power }>({
+    name: startBoat?.name ?? "", make: startBoat?.make ?? "", length: startBoat ? String(startBoat.length) : "", beam: startBoat ? String(startBoat.beam) : "",
+    draft: startBoat ? String(startBoat.draft) : "", power: startBoat?.power ?? "30A",
+  });
   const [arrival, setArrival] = useState(editing?.arrival ?? prefill.arrival ?? today());
   const [departure, setDeparture] = useState(editing?.departure ?? prefill.departure ?? addDays(prefill.arrival ?? today(), 2));
   const [eta, setEta] = useState(editing?.eta ?? state.settings.checkInTime);
@@ -36,10 +40,8 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
   const [picker, setPicker] = useState(false);
   const [tried, setTried] = useState(false);
 
-  const customer = byId(state.customers, customerId);
-  const customerBoats = customer ? state.boats.filter((b) => b.ownerId === customer.id) : [];
-  const useNewBoat = guestMode === "new" || !customer || customerBoats.length === 0 || boatId === "new";
-  const chosenBoat = !useNewBoat ? byId(state.boats, boatId) : undefined;
+  const customer = editing ? byId(state.customers, editing.customerId) : undefined;
+  const chosenBoat = editing ? byId(state.boats, editing.boatId) : undefined;
   const spec = useMemo(() => {
     if (chosenBoat) return { length: chosenBoat.length, beam: chosenBoat.beam, draft: chosenBoat.draft, power: chosenBoat.power, name: chosenBoat.name };
     const l = parseFloat(newBoat.length), b = parseFloat(newBoat.beam), d = parseFloat(newBoat.draft);
@@ -55,8 +57,8 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
   const rate = editing?.rate ?? state.settings.transientRate;
   const total = spec ? n * rate * spec.length : 0;
 
-  const guestOk = guestMode === "existing" ? !!customer : !!(newGuest.firstName.trim() && newGuest.lastName.trim());
-  const boatOk = chosenBoat ? true : !!(newBoat.name.trim() && spec);
+  const guestOk = !!editing || !!(guest.firstName.trim() && guest.lastName.trim());
+  const boatOk = !!editing || !!(newBoat.name.trim() && spec);
   const datesOk = departure > arrival;
   const canSave = guestOk && boatOk && datesOk;
 
@@ -70,17 +72,24 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
       onClose();
       return;
     }
-    let cust = customer;
-    if (guestMode === "new" || !cust) {
-      cust = { id: uid("c"), ...newGuest, city: "", kind: "transient", since: today(), notes: "" } as Customer;
+    // Reuse the person and boat if we already know them (same email or phone, same boat name)
+    const digits = (x: string) => x.replace(/\D/g, "");
+    const email = guest.email.trim().toLowerCase();
+    const phone = digits(guest.phone);
+    let cust = state.customers.find((c) => (email && c.email.toLowerCase() === email) || (phone.length >= 7 && digits(c.phone) === phone));
+    if (cust) {
+      update("customers", cust.id, { phone: cust.phone || guest.phone.trim(), email: cust.email || guest.email.trim() });
+    } else {
+      cust = { id: uid("c"), firstName: guest.firstName.trim(), lastName: guest.lastName.trim(), phone: guest.phone.trim(), email: guest.email.trim(), city: "", kind: "transient", since: today(), notes: "" } as Customer;
       add("customers", cust);
     }
-    let boat = chosenBoat;
-    if (!boat) {
-      boat = {
-        id: uid("b"), name: newBoat.name.trim(), make: newBoat.make.trim(), type: "Power", year: new Date().getFullYear(),
-        length: spec!.length, beam: spec!.beam, draft: spec!.draft, power: newBoat.power, registration: "", ownerId: cust.id, slipId: null, notes: "",
-      } as Boat;
+    const dims = { make: newBoat.make.trim(), length: spec!.length, beam: spec!.beam, draft: spec!.draft, power: newBoat.power };
+    let boat = state.boats.find((b) => b.ownerId === cust!.id && b.name.trim().toLowerCase() === newBoat.name.trim().toLowerCase());
+    if (boat) {
+      update("boats", boat.id, dims);
+      boat = { ...boat, ...dims };
+    } else {
+      boat = { id: uid("b"), name: newBoat.name.trim(), type: "Power", year: new Date().getFullYear(), registration: "", ownerId: cust.id, slipId: null, notes: "", ...dims } as Boat;
       add("boats", boat);
     }
     const maxCode = Math.max(1000, ...state.reservations.map((r) => parseInt(r.code.replace(/\D/g, ""), 10) || 0));
@@ -113,29 +122,13 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
         <h3>Guest</h3>
         {editing ? (
           <div className="row"><User size={16} /><b>{fullName(customer)}</b></div>
-        ) : guestMode === "existing" ? (
-          customer ? (
-            <div className="picked">
-              <User size={16} />
-              <div className="grow"><b>{fullName(customer)}</b><div className="small muted">{customer.phone} · {customer.email}</div></div>
-              <button className="icon-btn plain" aria-label="Change guest" onClick={() => { setCustomerId(null); setBoatId(null); }}><X /></button>
-            </div>
-          ) : (
-            <>
-              <CustomerSearch onPick={(c) => { setCustomerId(c.id); const bs = state.boats.filter((b) => b.ownerId === c.id); setBoatId(bs[0]?.id ?? "new"); }} error={tried && !guestOk} />
-              <button className="link" style={{ marginTop: 10, border: 0, background: "none", padding: 0 }} onClick={() => setGuestMode("new")}><Plus size={14} />New guest</button>
-            </>
-          )
         ) : (
-          <>
-            <div className="form-grid four">
-              <Field label="First name" error={tried && !newGuest.firstName.trim()}><input autoFocus value={newGuest.firstName} onChange={(e) => setNewGuest({ ...newGuest, firstName: e.target.value })} /></Field>
-              <Field label="Last name" error={tried && !newGuest.lastName.trim()}><input value={newGuest.lastName} onChange={(e) => setNewGuest({ ...newGuest, lastName: e.target.value })} /></Field>
-              <Field label="Phone"><input type="tel" value={newGuest.phone} onChange={(e) => setNewGuest({ ...newGuest, phone: e.target.value })} /></Field>
-              <Field label="Email"><input type="email" value={newGuest.email} onChange={(e) => setNewGuest({ ...newGuest, email: e.target.value })} /></Field>
-            </div>
-            <button className="link" style={{ marginTop: 10, border: 0, background: "none", padding: 0 }} onClick={() => setGuestMode("existing")}>Find existing customer instead</button>
-          </>
+          <div className="form-grid four">
+            <Field label="First name" error={tried && !guest.firstName.trim()}><input autoFocus value={guest.firstName} onChange={(e) => setGuest({ ...guest, firstName: e.target.value })} /></Field>
+            <Field label="Last name" error={tried && !guest.lastName.trim()}><input value={guest.lastName} onChange={(e) => setGuest({ ...guest, lastName: e.target.value })} /></Field>
+            <Field label="Phone"><input type="tel" value={guest.phone} onChange={(e) => setGuest({ ...guest, phone: e.target.value })} /></Field>
+            <Field label="Email"><input type="email" value={guest.email} onChange={(e) => setGuest({ ...guest, email: e.target.value })} /></Field>
+          </div>
         )}
       </div>
 
@@ -145,30 +138,18 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
         {editing ? (
           <div className="row"><Sailboat size={16} /><b>{chosenBoat?.name}</b><span className="muted small">{chosenBoat?.length} ft · {chosenBoat?.beam} ft beam · {chosenBoat?.draft} ft draft</span></div>
         ) : (
-          <>
-            {customer && guestMode === "existing" && customerBoats.length > 0 && (
-              <div className="choice-row" style={{ marginBottom: useNewBoat ? 14 : 0 }}>
-                {customerBoats.map((b) => (
-                  <button key={b.id} className={`pill ${boatId === b.id ? "active" : ""}`} onClick={() => setBoatId(b.id)}><Sailboat size={14} />{b.name} <span className="count">{b.length} ft</span></button>
-                ))}
-                <button className={`pill ${boatId === "new" ? "active" : ""}`} onClick={() => setBoatId("new")}><Plus size={14} />Another boat</button>
-              </div>
-            )}
-            {useNewBoat && (
-              <div className="form-grid" style={{ gridTemplateColumns: "2fr 2fr 1fr 1fr 1fr 1fr" }}>
-                <Field label="Boat name" error={tried && !newBoat.name.trim()}><input value={newBoat.name} onChange={(e) => setNewBoat({ ...newBoat, name: e.target.value })} /></Field>
-                <Field label="Make & model"><input value={newBoat.make} onChange={(e) => setNewBoat({ ...newBoat, make: e.target.value })} /></Field>
-                <Field label="Length" error={tried && !parseFloat(newBoat.length)}><div className="unit"><input type="number" value={newBoat.length} onChange={(e) => setNewBoat({ ...newBoat, length: e.target.value })} /><span>ft</span></div></Field>
-                <Field label="Beam" error={tried && !parseFloat(newBoat.beam)}><div className="unit"><input type="number" value={newBoat.beam} onChange={(e) => setNewBoat({ ...newBoat, beam: e.target.value })} /><span>ft</span></div></Field>
-                <Field label="Draft"><div className="unit"><input type="number" value={newBoat.draft} onChange={(e) => setNewBoat({ ...newBoat, draft: e.target.value })} /><span>ft</span></div></Field>
-                <Field label="Power">
-                  <select value={newBoat.power} onChange={(e) => setNewBoat({ ...newBoat, power: e.target.value as Power })}>
-                    <option>30A</option><option>50A</option><option>100A</option>
-                  </select>
-                </Field>
-              </div>
-            )}
-          </>
+          <div className="form-grid" style={{ gridTemplateColumns: "2fr 2fr 1fr 1fr 1fr 1fr" }}>
+            <Field label="Boat name" error={tried && !newBoat.name.trim()}><input value={newBoat.name} onChange={(e) => setNewBoat({ ...newBoat, name: e.target.value })} /></Field>
+            <Field label="Make & model"><input value={newBoat.make} onChange={(e) => setNewBoat({ ...newBoat, make: e.target.value })} /></Field>
+            <Field label="Length" error={tried && !parseFloat(newBoat.length)}><div className="unit"><input type="number" value={newBoat.length} onChange={(e) => setNewBoat({ ...newBoat, length: e.target.value })} /><span>ft</span></div></Field>
+            <Field label="Beam" error={tried && !parseFloat(newBoat.beam)}><div className="unit"><input type="number" value={newBoat.beam} onChange={(e) => setNewBoat({ ...newBoat, beam: e.target.value })} /><span>ft</span></div></Field>
+            <Field label="Draft"><div className="unit"><input type="number" value={newBoat.draft} onChange={(e) => setNewBoat({ ...newBoat, draft: e.target.value })} /><span>ft</span></div></Field>
+            <Field label="Power">
+              <select value={newBoat.power} onChange={(e) => setNewBoat({ ...newBoat, power: e.target.value as Power })}>
+                <option>30A</option><option>50A</option><option>100A</option>
+              </select>
+            </Field>
+          </div>
         )}
       </div>
 
@@ -226,45 +207,5 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
         <SlipPicker boat={spec} arrival={arrival} departure={departure} excludeResId={editing?.id} current={slipId} onClose={() => setPicker(false)} onPick={(id) => { setSlipId(id); setPicker(false); }} />
       )}
     </Modal>
-  );
-}
-
-function CustomerSearch({ onPick, error }: { onPick: (c: Customer) => void; error?: boolean }) {
-  const { state } = useStore();
-  const [q, setQ] = useState("");
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useClickOutside(ref, () => setOpen(false), open);
-  const list = useMemo(() => {
-    const s = q.toLowerCase().trim();
-    if (!s) return [];
-    return state.customers
-      .filter((c) => {
-        const boats = state.boats.filter((b) => b.ownerId === c.id).map((b) => b.name).join(" ");
-        return `${c.firstName} ${c.lastName} ${c.phone} ${c.email} ${boats}`.toLowerCase().includes(s);
-      })
-      .slice(0, 6);
-  }, [q, state]);
-  return (
-    <div className={`field ${error ? "error" : ""}`} ref={ref} style={{ position: "relative" }}>
-      <input autoFocus value={q} placeholder="Search by name, phone or boat…" onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} />
-      {open && q.trim() && (
-        <div className="search-results" style={{ minWidth: 0 }}>
-          {list.length === 0 && <div className="search-empty">No customer found. Add them as a new guest.</div>}
-          {list.map((c) => {
-            const boats = state.boats.filter((b) => b.ownerId === c.id);
-            return (
-              <div key={c.id} className="search-item" onMouseDown={(e) => { e.preventDefault(); onPick(c); setOpen(false); }}>
-                <span className="si-icon"><User size={15} /></span>
-                <div>
-                  <div className="si-main">{fullName(c)}</div>
-                  <div className="si-sub">{boats.map((b) => b.name).join(", ") || c.phone}</div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
   );
 }

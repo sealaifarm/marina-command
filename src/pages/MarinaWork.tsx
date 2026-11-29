@@ -66,7 +66,7 @@ export function TasksPage() {
                       <div className="cell-main" style={x.status === "Done" ? { textDecoration: "line-through", color: "var(--ink-muted)" } : undefined}>{x.title}</div>
                       <div className="row" style={{ gap: 6, marginTop: 3, flexWrap: "wrap" }}>
                         <PriorityPill p={x.priority} />
-                        {x.reportId && <span className="cell-sub">From a customer report</span>}
+                        {x.reportId && <span className="cell-sub">From a member report</span>}
                         {x.walkId && <span className="cell-sub">From a dock walk</span>}
                       </div>
                     </td>
@@ -103,7 +103,7 @@ export function CustomerReportsPage() {
 
   return (
     <>
-      <PageHead title="Customer Reports" sub="Problems customers tell you about. Turn them into tasks when work is needed." actions={<button className="btn primary" onClick={() => setLogOpen(true)}><Plus />Log a report</button>} />
+      <PageHead title="Member Reports" sub="Problems members tell you about. Turn them into tasks when work is needed." actions={<button className="btn primary" onClick={() => setLogOpen(true)}><Plus />Log a report</button>} />
       <div className="filters">
         {labels.map(([k, l]) => (
           <button key={k} className={`pill ${f === k ? "active" : ""}`} onClick={() => setF(k)}>
@@ -163,7 +163,7 @@ function LogReport({ onClose }: { onClose: () => void }) {
     onClose();
   };
   return (
-    <Modal title="Log a customer report" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Save report</button></>}>
+    <Modal title="Log a member report" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Save report</button></>}>
       <div className="form-grid" style={{ paddingBottom: 18 }}>
         <Field label="Slip">
           <select value={slipId} onChange={(e) => setSlipId(e.target.value)}>
@@ -172,7 +172,7 @@ function LogReport({ onClose }: { onClose: () => void }) {
           </select>
         </Field>
         <Field label="Reported by" error={tried && !reporter.trim()}>
-          <input value={name || reporter} onChange={(e) => setName(e.target.value)} placeholder="Customer name" />
+          <input value={name || reporter} onChange={(e) => setName(e.target.value)} placeholder="Member name" />
         </Field>
         <Field label="Category" span>
           <div className="choice-row">

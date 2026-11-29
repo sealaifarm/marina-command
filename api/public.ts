@@ -74,7 +74,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const slipId = slipIds.includes(String(b.slipId)) ? String(b.slipId) : null;
       const id = rid("rp");
       const { error } = await insert("reports", id, {
-        id, customerId: person?.id ?? null, reporterName: str(b.name, 100) || person?.name || "Customer", phone: str(b.phone, 40) || person?.phone || "",
+        id, customerId: person?.id ?? null, reporterName: str(b.name, 100) || person?.name || "Member", phone: str(b.phone, 40) || person?.phone || "",
         slipId, dockId: slipId ? slipId.split("-")[0] : null, category, message, status: "New", taskId: null,
         createdAt: new Date().toISOString(), source: "page",
       });
