@@ -1095,3 +1095,9 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
 .le-h-corner.nw, .le-h-corner.se { cursor: nwse-resize; }
 .le-h-corner.ne, .le-h-corner.sw { cursor: nesw-resize; }
 .area-g.dim { opacity: .45; }
+.le-start { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); pointer-events: none; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; background: rgba(255,255,255,.9); border: 1px solid var(--border); border-radius: 18px; padding: 22px 26px; box-shadow: var(--shadow-card); max-width: 320px; }
+.le-start svg { width: 26px; height: 26px; color: var(--le-accent-ink); }
+.le-start b { font-size: 15px; }
+.le-start span { font-size: 13px; color: var(--ink-muted); }
+.le-head .sub .le-link { font-size: inherit; padding: 0; }
+.le-alert.soft { background: #FCF1D6; color: #6B4E08; }

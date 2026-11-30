@@ -75,6 +75,10 @@ export interface SlipRow {
    * Each berth is as long as its slip's max boat length (plus a little space) and reaches out as far as its max beam.
    */
   sideTie?: "port" | "starboard";
+  /** where the slips sit along the walkway: from end 1 (after startGap, the default for older rows), centred, or up to end 2 (before endGap) */
+  align?: "start" | "center" | "end";
+  /** slips moved by hand from their spot, by index: `a` ft along the walkway, `o` ft further out from it */
+  moves?: Record<string, { a: number; o: number }>;
   /** slots with a width of their own, by index */
   widths?: Record<string, number>;
   /** length drawn when neither the slip nor the dock sets a max boat length, ft */
