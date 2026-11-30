@@ -10,6 +10,7 @@ import { ArrivalsPage, AvailabilityPage, DeparturesPage, ReservationsPage } from
 import ReportsPage from "./pages/Reports";
 import ObservationsPage from "./pages/Observations";
 import FloatPlansPage from "./pages/FloatPlans";
+import LayoutEditor, { SettingsLayout } from "./pages/LayoutEditor";
 import Landing from "./pages/public/Landing";
 import CustomerPage from "./pages/public/CustomerPage";
 import Login, { ForgotPassword, Join, ResetPassword } from "./pages/public/Login";
@@ -30,6 +31,8 @@ export default function App() {
           <Route path="join" element={<Join />} />
           <Route path="m/:code" element={<CustomerPage />} />
           <Route element={<RequireSession />}>
+          <Route path="settings/layout/edit" element={<LayoutEditor />} />
+          <Route path="settings/docks/layout" element={<OldEditorLink />} />
           <Route element={<Layout />}>
             <Route index element={<Dashboard />} />
             <Route path="marina" element={<Navigate to="/marina/map" replace />} />
@@ -50,6 +53,7 @@ export default function App() {
             <Route path="reservations/availability" element={<AvailabilityPage />} />
             <Route path="reports" element={<ReportsPage />} />
             <Route path="settings" element={<SettingsMarina />} />
+            <Route path="settings/layout" element={<SettingsLayout />} />
             <Route path="settings/docks" element={<SettingsDocks />} />
             <Route path="settings/users" element={<SettingsUsers />} />
             <Route path="settings/preferences" element={<SettingsPreferences />} />
@@ -61,6 +65,12 @@ export default function App() {
         </Routes>
     </BrowserRouter>
   );
+}
+
+/** the editor's first address, kept so saved links still work */
+function OldEditorLink() {
+  const loc = useLocation();
+  return <Navigate to={`/settings/layout/edit${loc.search}`} replace />;
 }
 
 /* Signed out: the home page shows the public site, every app page goes to the login. */

@@ -42,7 +42,9 @@ async function context(m: string, c: string) {
     }
   }
   const slipIds = ((slips ?? []) as Row[]).map((s) => s.id).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  return { db, marina, slipIds, person, openPlans };
+  /** each slip's dock; slip names can be anything ("Fuel", "T-1"), so the dock is never guessed from the name */
+  const slipDock = new Map(((slips ?? []) as Row[]).map((s) => [s.id, String(s.data.dockId ?? "") || null]));
+  return { db, marina, slipIds, slipDock, person, openPlans };
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -63,7 +65,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (str(b.website, 10)) return res.status(200).json({ ok: true }); // bots fill hidden fields
     const ctx = await context(str(b.m, 64), str(b.c, 128));
     if (!ctx) return fail(res, 404, "This link isn't working. Please ask the marina office for a new one.");
-    const { db, marina, slipIds, person } = ctx;
+    const { db, marina, slipIds, slipDock, person } = ctx;
     const insert = (kind: string, id: string, data: Record<string, unknown>) =>
       db.from("records").insert({ marina_id: marina.id, kind, id, data, updated_by: null });
 
@@ -75,7 +77,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const id = rid("rp");
       const { error } = await insert("reports", id, {
         id, customerId: person?.id ?? null, reporterName: str(b.name, 100) || person?.name || "Member", phone: str(b.phone, 40) || person?.phone || "",
-        slipId, dockId: slipId ? slipId.split("-")[0] : null, category, message, status: "New", taskId: null,
+        slipId, dockId: slipId ? slipDock.get(slipId) ?? null : null, category, message, status: "New", taskId: null,
         createdAt: new Date().toISOString(), source: "page",
       });
       if (error) throw error;

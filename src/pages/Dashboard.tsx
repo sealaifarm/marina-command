@@ -66,7 +66,7 @@ export default function Dashboard() {
             <h2>Welcome to {state.settings.name}</h2>
             <p className="muted">Start by adding your docks and slips. Then invite your team from Users & Access.</p>
           </div>
-          {can("/settings/docks") && <button className="btn primary" onClick={() => nav("/settings/docks")}><Plus />Add your docks</button>}
+          {can("/settings/layout") && <button className="btn primary" onClick={() => nav("/settings/layout/edit?add=1")}><Plus />Draw your docks</button>}
         </div>
       )}
       <div className="stat-strip">

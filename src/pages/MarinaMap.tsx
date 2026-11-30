@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { AlertTriangle, Anchor, Maximize, Minus, Plus, Search, X } from "lucide-react";
+import { AlertTriangle, Anchor, Maximize, Minus, PenLine, Plus, Search, X } from "lucide-react";
 import { useStore } from "../data/store";
 import {
   fullName, nextArrival, occupant, openTasksForSlip, slipStatus, STATUS_META, type SlipStatus,
 } from "../data/selectors";
 import { byId } from "../data/selectors";
-import { layoutMarina, type SlipGeom } from "../lib/mapLayout";
+import { AREA_COLORS, areaFont, bowMark, layoutMarina, type SlipGeom } from "../lib/mapLayout";
 
 /** width of the floating slip panel plus its margin */
 const PANEL_PX = 532;
@@ -37,7 +37,7 @@ export default function MarinaMap() {
   const [q, setQ] = useState("");
   const [qOpen, setQOpen] = useState(false);
 
-  const layout = useMemo(() => layoutMarina(state.docks, state.slips), [state.docks, state.slips]);
+  const layout = useMemo(() => layoutMarina(state.docks, state.slips, state.settings.areas), [state.docks, state.slips, state.settings.areas]);
   const full: View = useMemo(() => ({ x: 0, y: 0, w: layout.width, h: layout.height }), [layout]);
   const [view, setView] = useState<View>(full);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -107,7 +107,7 @@ export default function MarinaMap() {
     anim.current = requestAnimationFrame(step);
   }, [fitAspect]);
 
-  // Whole marina, shore along the top edge
+  // Whole marina
   const topFit = useCallback((): View => {
     const el = wrapRef.current;
     const ar = el ? el.clientWidth / Math.max(1, el.clientHeight) : 2;
@@ -116,8 +116,7 @@ export default function MarinaMap() {
       const h = (full.h - 8) * 1.08;
       return { x: 12, y: 8, w: h * ar, h };
     }
-    const v = fitAspect({ x: 0, y: 20, w: full.w, h: full.h - 20 });
-    return { ...v, y: Math.min(v.y, 0) };
+    return fitAspect({ x: 0, y: 0, w: full.w, h: full.h });
   }, [fitAspect, full]);
   const fit = useCallback(() => animateTo(topFit()), [animateTo, topFit]);
 
@@ -324,6 +323,9 @@ export default function MarinaMap() {
           <button className={!dockFocus ? "on" : ""} onClick={() => focusDock(null)}>All</button>
           {state.docks.map((d) => <button key={d.id} className={dockFocus === d.id ? "on" : ""} onClick={() => focusDock(dockFocus === d.id ? null : d.id)}>Dock {d.id}</button>)}
         </div>
+        {canOpen(me, "/settings/layout") && state.docks.length > 0 && (
+          <Link className="btn sm map-edit" to={`/settings/layout/edit${dockFocus ? `?dock=${dockFocus}` : ""}`} title="Change the shape of your docks"><PenLine />Edit layout</Link>
+        )}
         <div className="map-legend">
           {legend.map((l) => (
             <button key={l.key} className={`pill ${filter === l.key ? "active" : ""}`} onClick={() => setFilter(filter === l.key ? null : l.key)}>
@@ -339,7 +341,7 @@ export default function MarinaMap() {
         <div className="map-canvas" ref={wrapRef}>
           {state.docks.length === 0 && (
             <div className="map-empty">
-              <div className="card"><Empty icon={<Anchor />} text="Your docks will appear here once they're added." action={canOpen(me, "/settings/docks") ? <Link className="btn primary" to="/settings/docks"><Plus />Add a dock</Link> : undefined} /></div>
+              <div className="card"><Empty icon={<Anchor />} text="Your docks will appear here once they're added." action={canOpen(me, "/settings/layout") ? <Link className="btn primary" to="/settings/layout/edit?add=1"><Plus />Draw your docks</Link> : undefined} /></div>
             </div>
           )}
           <svg
@@ -355,11 +357,26 @@ export default function MarinaMap() {
           >
             {/* Water */}
             <rect x={-4000} y={-4000} width={layout.width + 8000} height={layout.height + 8000} fill={MAP_BG} onClick={() => !suppressClick.current && selectSlip(null)} />
-            {/* Docks: T-head and stem */}
+            {/* Text boxes */}
+            {layout.areaGeoms.map(({ area: a, x, y, w, h }) => {
+              const c = AREA_COLORS[a.color ?? "gray"];
+              const lines = a.text.split("\n");
+              const fs = areaFont(a.text, w, h, 26);
+              return (
+                <g key={a.id} pointerEvents="none" className={`area-g ${dockFocus ? "dim" : ""}`}>
+                  <rect x={x} y={y} width={w} height={h} rx={8} fill={c.fill} stroke={c.line} strokeWidth={1.5} strokeDasharray="6 4" />
+                  <text x={x + w / 2} y={y + h / 2 - ((lines.length - 1) * fs * 1.2) / 2} fontSize={fs} fill={c.ink} textAnchor="middle" dominantBaseline="central" fontWeight={600}>
+                    {lines.map((l, i) => <tspan key={i} x={x + w / 2} dy={i ? fs * 1.2 : 0}>{l}</tspan>)}
+                  </text>
+                </g>
+              );
+            })}
+            {/* Docks: walkways */}
             {layout.dockGeoms.map((d) => (
               <g key={d.dock.id} className={`dock-g ${dockFocus && dockFocus !== d.dock.id ? "dim" : ""}`} pointerEvents="none">
-                <rect x={d.tHead.x} y={d.tHead.y} width={d.tHead.w} height={d.tHead.h} rx={d.tHead.h / 2} fill={DOCK_GRAY} />
-                <rect x={d.stem.x} y={d.stem.y} width={d.stem.w} height={d.stem.h} rx={3} fill={DOCK_GRAY} />
+                {d.walkways.map((w, i) => (
+                  <line key={i} x1={w.x1} y1={w.y1} x2={w.x2} y2={w.y2} stroke={DOCK_GRAY} strokeWidth={w.width} strokeLinecap="round" />
+                ))}
               </g>
             ))}
             {/* Dock letters */}
@@ -378,8 +395,10 @@ export default function MarinaMap() {
               const boat = i.occ?.boat ?? (i.arriving ? byId(state.boats, i.arriving.boatId) : undefined);
               const light = i.status === "vacant" || i.status === "reserved";
               const ink = light ? TILE_DARK_TEXT : "#fff";
-              const ty = g.y + g.h / 2;
               const nameFits = showNames && !!boat;
+              const ta = readable(g.angle);
+              const across = g.L < g.W * 1.4; // short, wide tile: write across it
+              const tr = `translate(${g.cx} ${g.cy}) rotate(${across ? readable(g.angle + 90) : ta})`;
               return (
                 <g
                   key={g.slip.id}
@@ -391,10 +410,15 @@ export default function MarinaMap() {
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectSlip(g.slip.id); } }}
                 >
                   <title>{`${g.slip.id} · ${boat ? `${boat.name}${i.occ ? "" : ", arriving"}` : meta.label}`}</title>
-                  {sel && <rect x={g.x - 3} y={g.y - 3} width={g.w + 6} height={g.h + 6} rx={9} fill="none" stroke="var(--ink)" strokeWidth={2} />}
-                  <rect className="slip-bg" x={g.x} y={g.y} width={g.w} height={g.h} rx={6} fill={TILE[i.status]} stroke={light ? "rgba(0,0,0,.08)" : "none"} strokeWidth={0.8} />
-                  <text x={g.x + g.w / 2} y={nameFits ? ty - 4.5 : ty} className="slip-id" fill={ink}>{g.slip.id}</text>
-                  {nameFits && <text x={g.x + g.w / 2} y={ty + 6.5} className="slip-name" fill={ink} opacity={0.85}>{truncate(boat!.name, 15)}</text>}
+                  <g transform={`translate(${g.cx} ${g.cy}) rotate(${g.angle})`}>
+                    {sel && <rect x={-g.L / 2 - 3} y={-g.W / 2 - 3} width={g.L + 6} height={g.W + 6} rx={9} fill="none" stroke="var(--ink)" strokeWidth={2} />}
+                    <rect className="slip-bg" x={-g.L / 2} y={-g.W / 2} width={g.L} height={g.W} rx={6} fill={TILE[i.status]} stroke={light ? "rgba(0,0,0,.08)" : "none"} strokeWidth={0.8} />
+                    {g.bow && <path d={bowMark(g.L, g.W, g.bow)} fill={ink} opacity={0.4} />}
+                  </g>
+                  <g transform={tr}>
+                    <text x={0} y={nameFits ? -4.5 : 0} className="slip-id" fill={ink}>{g.slip.id}</text>
+                    {nameFits && <text x={0} y={6.5} className="slip-name" fill={ink} opacity={0.85}>{truncate(boat!.name, Math.max(6, Math.floor((across ? g.W : g.L) / 4.6)))}</text>}
+                  </g>
                 </g>
               );
             })}
@@ -418,6 +442,13 @@ export default function MarinaMap() {
       </div>
     </div>
   );
+}
+
+/** keep text upright: an angle between -90 and 90 degrees */
+function readable(a: number) {
+  let x = ((a % 360) + 360) % 360;
+  if (x > 90 && x <= 270) x -= 180;
+  return x;
 }
 
 function truncate(s: string, n: number) {

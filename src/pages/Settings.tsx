@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { Anchor, Check, Lock, Pencil, Plus, QrCode as QrCodeIcon, Sailboat, UserPlus } from "lucide-react";
 import { useStore, uid } from "../data/store";
-import type { Boat, Customer, Dock, Power, Slip, Staff } from "../data/types";
+import type { Boat, Customer, Power, Slip, Staff } from "../data/types";
 import { slipStatus, STATUS_META } from "../data/selectors";
 import { Avatar, Empty, Field, Modal, PageHead, Pill } from "../components/ui";
 import { isCloud } from "../lib/supabase";
@@ -73,57 +74,43 @@ export function SettingsPreferences() {
 }
 
 export function SettingsDocks() {
-  const { state, update, add, log } = useStore();
+  const { state, update, log } = useStore();
+  const nav = useNavigate();
   const [dock, setDock] = useState(state.docks[0]?.id ?? "A");
-  const [edit, setEdit] = useState<Slip | "new" | null>(null);
-  const [addingDock, setAddingDock] = useState(false);
-  const slips = state.slips.filter((s) => s.dockId === dock).sort((a, b) => a.number - b.number);
-  const d = state.docks.find((x) => x.id === dock);
-  const dockModal = addingDock && (
-    <AddDock
-      taken={state.docks.map((x) => x.id)}
-      onClose={() => setAddingDock(false)}
-      onSave={(newDock, newSlips) => {
-        add("docks", newDock);
-        newSlips.forEach((sl) => add("slips", sl));
-        log(`Added ${newDock.name} with ${newSlips.length} slips`);
-        setDock(newDock.id);
-      }}
-    />
-  );
+  const [edit, setEdit] = useState<Slip | null>(null);
+  const shown = state.docks.some((d) => d.id === dock) ? dock : state.docks[0]?.id;
+  const slips = state.slips.filter((s) => s.dockId === shown).sort((a, b) => a.number - b.number);
+  const sub = <>How each slip is used: shore power, water, annual or guest, and its status. Docks, slip numbers and sizes are set in <Link to="/settings/layout">Marina Layout</Link>.</>;
   if (!state.docks.length) {
     return (
       <>
-        <PageHead title="Docks & Slips" sub="Slip sizes and services. These drive the map and slip recommendations." />
-        <div className="card"><Empty icon={<Anchor />} text="Add your first dock to see it on the marina map." action={<button className="btn primary" onClick={() => setAddingDock(true)}><Plus />Add a dock</button>} /></div>
-        {dockModal}
+        <PageHead title="Docks & Slips" sub={sub} />
+        <div className="card"><Empty icon={<Anchor />} text="Your slips appear here once your docks are drawn." action={<button className="btn primary" onClick={() => nav("/settings/layout")}><Plus />Go to Marina Layout</button>} /></div>
       </>
     );
   }
   return (
     <>
-      <PageHead title="Docks & Slips" sub="Slip sizes and services. These drive the map and slip recommendations." actions={<button className="btn" onClick={() => setAddingDock(true)}><Plus />Add a dock</button>} />
-      {dockModal}
+      <PageHead title="Docks & Slips" sub={sub} />
       <div className="filters">
         <div className="seg">
-          {state.docks.map((x) => <button key={x.id} className={dock === x.id ? "on" : ""} onClick={() => setDock(x.id)}>{x.name}</button>)}
+          {state.docks.map((x) => <button key={x.id} className={shown === x.id ? "on" : ""} onClick={() => setDock(x.id)}>{x.name}</button>)}
         </div>
-        <span className="spacer" />
-        <button className="btn" onClick={() => setEdit("new")}><Plus />Add slip to {d?.name}</button>
       </div>
       <div className="table-wrap">
         <div className="table-scroll">
           <table style={{ minWidth: 700 }}>
-            <thead><tr><th>Slip</th><th>Length</th><th className="hide-sm">Beam</th><th className="hide-sm">Depth</th><th>Power</th><th className="hide-sm">Type</th><th className="hide-sm">Status</th><th /></tr></thead>
+            <thead><tr><th>Slip</th><th className="hide-sm">Size</th><th>Power</th><th className="hide-sm">Water</th><th>Use</th><th className="hide-sm">Status</th><th /></tr></thead>
             <tbody>
               {slips.map((s) => {
                 const m = STATUS_META[slipStatus(state, s)];
                 return (
                   <tr key={s.id} onClick={() => setEdit(s)}>
                     <td className="cell-main">{s.id}</td>
-                    <td>{s.length} ft</td><td className="hide-sm">{s.width} ft</td><td className="hide-sm">{s.depth} ft</td>
+                    <td className="hide-sm muted">{s.length} × {s.width} ft, {s.depth} ft deep</td>
                     <td>{s.power.join(" / ")}</td>
-                    <td className="hide-sm">{s.type === "transient" ? "Guest" : "Annual"}</td>
+                    <td className="hide-sm">{s.water ? "Yes" : "No"}</td>
+                    <td>{s.type === "transient" ? "Guest" : "Annual"}</td>
                     <td className="hide-sm"><span className="status-pill" style={{ background: m.soft, color: m.text }}>{m.label}</span></td>
                     <td><Pencil size={15} color="var(--ink-faint)" /></td>
                   </tr>
@@ -135,22 +122,14 @@ export function SettingsDocks() {
       </div>
       {edit && (
         <SlipEditor
-          slip={edit === "new" ? null : edit}
-          dockId={dock}
-          autoLabel={edit === "new" ? undefined : STATUS_META[slipStatus(state, { ...edit, maintenance: undefined, statusOverride: undefined })].label}
+          slip={edit}
+          autoLabel={STATUS_META[slipStatus(state, { ...edit, maintenance: undefined, statusOverride: undefined })].label}
           onClose={() => setEdit(null)}
           onSave={(v) => {
-            if (edit === "new") {
-              const n = Math.max(0, ...slips.map((s) => s.number)) + 1;
-              const s: Slip = { id: `${dock}-${String(n).padStart(2, "0")}`, dockId: dock, number: n, side: n % 2 ? "left" : "right", notes: "", ...v };
-              add("slips", s);
-              log(`Added slip ${s.id}`, { slipId: s.id });
-            } else {
-              update("slips", edit.id, v);
-              const before = edit.maintenance ? "Unavailable" : edit.statusOverride ?? "auto";
-              const after = v.maintenance ? "Unavailable" : v.statusOverride ?? "auto";
-              if (before !== after) log(after === "auto" ? `Slip ${edit.id} status back to automatic` : `Set slip ${edit.id} to ${after === "vacant" ? "Available" : after === "occupied" ? "Occupied" : "Unavailable"}${v.maintenance && v.maintenance !== "Unavailable" ? `: ${v.maintenance}` : v.statusNote ? `: ${v.statusNote}` : ""}`, { slipId: edit.id });
-            }
+            update("slips", edit.id, v);
+            const before = edit.maintenance ? "Unavailable" : edit.statusOverride ?? "auto";
+            const after = v.maintenance ? "Unavailable" : v.statusOverride ?? "auto";
+            if (before !== after) log(after === "auto" ? `Slip ${edit.id} status back to automatic` : `Set slip ${edit.id} to ${after === "vacant" ? "Available" : after === "occupied" ? "Occupied" : "Unavailable"}${v.maintenance && v.maintenance !== "Unavailable" ? `: ${v.maintenance}` : v.statusNote ? `: ${v.statusNote}` : ""}`, { slipId: edit.id });
           }}
         />
       )}
@@ -158,60 +137,12 @@ export function SettingsDocks() {
   );
 }
 
-function AddDock({ taken, onClose, onSave }: { taken: string[]; onClose: () => void; onSave: (d: Dock, slips: Slip[]) => void }) {
-  const next = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").find((l) => !taken.includes(l)) ?? `${taken.length + 1}`;
-  const [v, setV] = useState({ id: next, count: 10, length: 40, width: 15, depth: 8, power: ["30A"] as Power[], type: "annual" as Slip["type"] });
-  const idTaken = taken.includes(v.id.trim().toUpperCase());
-  const ok = v.id.trim() && !idTaken && v.count > 0 && v.count <= 200 && v.length > 0 && v.power.length > 0;
-  const togglePower = (p: Power) => setV({ ...v, power: v.power.includes(p) ? v.power.filter((x) => x !== p) : ([...v.power, p].sort() as Power[]) });
-  const save = () => {
-    const id = v.id.trim().toUpperCase();
-    const dock: Dock = { id, name: `Dock ${id}`, description: v.type === "transient" ? "Guest dock" : `Boats up to ${v.length} ft` };
-    const slips: Slip[] = Array.from({ length: v.count }, (_, i) => ({
-      id: `${id}-${String(i + 1).padStart(2, "0")}`, dockId: id, number: i + 1, side: i % 2 === 0 ? "left" : "right",
-      length: v.length, width: v.width, depth: v.depth, power: v.power, water: true, type: v.type, notes: "",
-    }));
-    onSave(dock, slips);
-    onClose();
-  };
-  return (
-    <Modal title="Add a dock" onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ok} onClick={save}>Add dock</button></>}>
-      <div className="form-grid" style={{ paddingBottom: 6 }}>
-        <Field label="Dock letter" error={idTaken} hint={idTaken ? "There's already a dock with this letter." : undefined}>
-          <input value={v.id} maxLength={3} onChange={(e) => setV({ ...v, id: e.target.value.toUpperCase() })} />
-        </Field>
-        <Field label="Number of slips"><input type="number" min={1} max={200} value={v.count} onChange={(e) => setV({ ...v, count: Number(e.target.value) })} /></Field>
-      </div>
-      <div className="form-section" style={{ marginTop: 18 }}>
-        <h3>Every slip on this dock</h3>
-        <div className="form-grid three" style={{ paddingBottom: 6 }}>
-          <Field label="Max length"><div className="unit"><input type="number" value={v.length} onChange={(e) => setV({ ...v, length: Number(e.target.value) })} /><span>ft</span></div></Field>
-          <Field label="Max beam"><div className="unit"><input type="number" value={v.width} onChange={(e) => setV({ ...v, width: Number(e.target.value) })} /><span>ft</span></div></Field>
-          <Field label="Depth"><div className="unit"><input type="number" step="0.5" value={v.depth} onChange={(e) => setV({ ...v, depth: Number(e.target.value) })} /><span>ft</span></div></Field>
-        </div>
-        <div className="form-grid" style={{ padding: "12px 0 6px" }}>
-          <Field label="Shore power">
-            <div className="choice-row">{(["30A", "50A", "100A"] as Power[]).map((p) => <button key={p} className={`pill ${v.power.includes(p) ? "active" : ""}`} onClick={() => togglePower(p)}>{p}</button>)}</div>
-          </Field>
-          <Field label="Use">
-            <div className="seg fill">
-              <button className={v.type === "annual" ? "on" : ""} onClick={() => setV({ ...v, type: "annual" })}>Annual</button>
-              <button className={v.type === "transient" ? "on" : ""} onClick={() => setV({ ...v, type: "transient" })}>Guest</button>
-            </div>
-          </Field>
-        </div>
-        <p className="small muted" style={{ margin: "8px 0 14px" }}>You can change any slip afterwards.</p>
-      </div>
-    </Modal>
-  );
-}
-
 type StatusChoice = "auto" | "vacant" | "occupied" | "unavailable";
-type SlipPatch = Pick<Slip, "length" | "width" | "depth" | "power" | "type" | "water" | "maintenance" | "statusOverride" | "statusNote">;
+type SlipPatch = Pick<Slip, "power" | "type" | "water" | "maintenance" | "statusOverride" | "statusNote">;
 
-function SlipEditor({ slip, dockId, autoLabel, onClose, onSave }: { slip: Slip | null; dockId: string; autoLabel?: string; onClose: () => void; onSave: (v: SlipPatch) => void }) {
-  const [v, setV] = useState({ length: slip?.length ?? 40, width: slip?.width ?? 15, depth: slip?.depth ?? 8, power: slip?.power ?? (["30A"] as Power[]), type: slip?.type ?? (dockId === "D" ? "transient" : "annual"), water: slip?.water ?? true });
+/** A slip's use and services. Its place, name and size belong to the marina layout. */
+function SlipEditor({ slip, autoLabel, onClose, onSave }: { slip: Slip; autoLabel?: string; onClose: () => void; onSave: (v: SlipPatch) => void }) {
+  const [v, setV] = useState({ power: slip.power, type: slip.type, water: slip.water });
   const [status, setStatus] = useState<StatusChoice>(slip?.maintenance ? "unavailable" : slip?.statusOverride ?? "auto");
   const [note, setNote] = useState(slip?.maintenance && slip.maintenance !== "Unavailable" ? slip.maintenance : slip?.statusNote ?? "");
   const save = () => {
@@ -226,9 +157,9 @@ function SlipEditor({ slip, dockId, autoLabel, onClose, onSave }: { slip: Slip |
   const statusLabels: [StatusChoice, string][] = [["auto", "Automatic"], ["vacant", "Available"], ["occupied", "Occupied"], ["unavailable", "Unavailable"]];
   const togglePower = (p: Power) => setV({ ...v, power: v.power.includes(p) ? v.power.filter((x) => x !== p) : [...v.power, p].sort() as Power[] });
   return (
-    <Modal title={slip ? `Slip ${slip.id}` : "New slip"} onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!v.power.length || !v.length} onClick={save}>Save</button></>}>
-      {slip && (
+    <Modal title={`Slip ${slip.id}`} onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!v.power.length} onClick={save}>Save</button></>}>
+      {(
         <div className="form-section">
           <h3>Status</h3>
           <div className="seg fill role-seg">
@@ -245,10 +176,8 @@ function SlipEditor({ slip, dockId, autoLabel, onClose, onSave }: { slip: Slip |
           )}
         </div>
       )}
-      <div className="form-grid three" style={{ paddingBottom: 6 }}>
-        <Field label="Max length"><div className="unit"><input type="number" value={v.length} onChange={(e) => setV({ ...v, length: Number(e.target.value) })} /><span>ft</span></div></Field>
-        <Field label="Max beam"><div className="unit"><input type="number" value={v.width} onChange={(e) => setV({ ...v, width: Number(e.target.value) })} /><span>ft</span></div></Field>
-        <Field label="Depth"><div className="unit"><input type="number" step="0.5" value={v.depth} onChange={(e) => setV({ ...v, depth: Number(e.target.value) })} /><span>ft</span></div></Field>
+      <div className="small muted" style={{ marginTop: 14 }}>
+        Takes boats up to {slip.length} ft long and {slip.width} ft beam, in {slip.depth} ft of water. <Link to={`/settings/layout/edit?slip=${encodeURIComponent(slip.id)}`}>Change the size in Marina Layout</Link>
       </div>
       <div className="form-grid" style={{ padding: "12px 0 18px" }}>
         <Field label="Shore power">

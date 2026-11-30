@@ -4,6 +4,86 @@ export interface Dock {
   id: string; // "A"
   name: string; // "Dock A"
   description: string;
+  /** Physical shape, drawn on the map. Docks saved before the layout editor have none and are drawn as a straight dock. */
+  layout?: DockLayout;
+  /** sizes a new slip on this dock starts with; each slip keeps its own size once set */
+  defaults?: SlipSize;
+}
+
+/** a slip's size: the longest and widest boat it takes, and the water depth at low tide (ft) */
+export interface SlipSize {
+  length: number;
+  beam: number;
+  depth: number;
+}
+
+/*
+ * Marina layout. All distances are in feet, in one flat plane for the whole marina (y grows down the map).
+ * A dock is a group of straight walkways that can sit anywhere and at any angle; slips sit in rows
+ * along the sides of a walkway. Walkways that touch are drawn as one connected structure.
+ */
+export interface DockLayout {
+  version: 2;
+  walkways: Walkway[];
+  rows: SlipRow[];
+  numbering: SlipNumbering;
+  /** a locked dock can't be moved or reshaped by accident */
+  locked?: boolean;
+  /** where the dock's letter sits on the map, when moved by hand */
+  label?: { x: number; y: number };
+  /** template it started from, for display only */
+  shape?: string;
+}
+
+export interface SlipNumbering {
+  /** "alternate": zigzag across the walkway. "downAndBack": out along one side, back along the other. "sequential": all of one side, then all of the other. Both start on `startSide`. */
+  scheme: "alternate" | "downAndBack" | "sequential";
+  /** text before the number, usually the dock letter */
+  prefix: string;
+  separator: string;
+  start: number;
+  /** minimum digits, padded with zeros */
+  digits: number;
+  /** which side the first slip is on, walking from end 1 of each walkway (default right) */
+  startSide?: "left" | "right";
+}
+
+export interface Walkway {
+  id: string;
+  name?: string;
+  /** centre line, from end 1 to end 2. Left and right are as seen walking from end 1 to end 2. */
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  width: number;
+  locked?: boolean;
+}
+
+export interface SlipRow {
+  id: string;
+  walkwayId: string;
+  side: "left" | "right";
+  /** clearance before the first slip and after the last, ft */
+  startGap: number;
+  endGap: number;
+  /** space each slip takes along the walkway, ft */
+  slipWidth: number;
+  /**
+   * Side-tie berths: boats lie alongside the walkway instead of bow-in.
+   * `port` or `starboard` is the side of the boat against the walkway, which also sets which way the bows point.
+   * Each berth is as long as its slip's max boat length (plus a little space) and reaches out as far as its max beam.
+   */
+  sideTie?: "port" | "starboard";
+  /** slots with a width of their own, by index */
+  widths?: Record<string, number>;
+  /** length drawn when neither the slip nor the dock sets a max boat length, ft */
+  slipLength: number;
+  /** true: as many slips as fit the walkway. false: exactly `count`. */
+  fill: boolean;
+  count: number;
+  /** slots left empty on purpose (a fuel berth, a gap for a ramp) */
+  hidden?: number[];
 }
 
 export interface Slip {
@@ -22,6 +102,11 @@ export interface Slip {
   statusOverride?: "vacant" | "occupied";
   statusNote?: string;
   notes: string;
+  /** position in the dock layout: its row and the slot along that row */
+  rowId?: string;
+  index?: number;
+  /** a name chosen by hand ("Fuel 1"); otherwise the dock's numbering names it */
+  name?: string;
 }
 
 export interface Customer {
@@ -205,6 +290,17 @@ export interface FloatPlan {
   returnedAt: string | null;
 }
 
+/** A plain box with text drawn on the marina layout, like "Fuel dock" or "Pump-out". In feet, on the layout's plane. */
+export interface MapArea {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  color?: "gray" | "blue" | "green" | "amber" | "red";
+}
+
 export interface MarinaSettings {
   name: string;
   address: string;
@@ -214,6 +310,8 @@ export interface MarinaSettings {
   checkOutTime: string;
   transientRate: number; // per ft per night
   walkReminderDays: number;
+  /** text boxes drawn on the marina layout */
+  areas?: MapArea[];
 }
 
 export interface State {
