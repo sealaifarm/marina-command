@@ -108,7 +108,7 @@ export default function Login({ mode = "login" }: { mode?: "login" | "signup" })
       <form className="auth-form" onSubmit={submit} noValidate>
         <h1>{signup ? "Start your free trial" : "Welcome back"}</h1>
         <p className="auth-sub">
-          {signup ? "30 days free. No card needed. Set up in an afternoon." : "Log in to see what's happening at your marina today."}
+          {signup ? "Try Marina Command free for 7 days. No card needed." : "Log in to see what's happening at your marina today."}
         </p>
 
         {error && <div className="alert red auth-alert">{error}</div>}

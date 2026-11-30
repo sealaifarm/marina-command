@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Lock, Plus } from "lucide-react";
 import { useStore, uid } from "../data/store";
 import type { Staff } from "../data/types";
-import { Avatar, Field, Modal, PageHead, Pill } from "../components/ui";
+import { Avatar, Confirm, Field, Modal, PageHead, Pill } from "../components/ui";
+import { hasDemo } from "../data/demo";
 import { isCloud } from "../lib/supabase";
 import { timeAgoLc } from "../lib/date";
 import { useMarinas } from "../components/CloudGate";
@@ -35,7 +36,40 @@ export function SettingsMarina() {
         </div>
         <SaveBar dirty={dirty} onReset={() => setV(pick())} onSave={() => { setSettings(v); toast("Marina details saved"); }} />
       </div>
+      <SampleData />
     </>
+  );
+}
+
+/** The Golden Tide sample marina: take it out, or (on this device only) start over with it. */
+function SampleData() {
+  const { state, resetData, removeSampleData, toast } = useStore();
+  const [ask, setAsk] = useState<"remove" | "load" | null>(null);
+  const present = hasDemo(state);
+  if (!present && isCloud) return null;
+  return (
+    <div className="card card-pad settings-card" style={{ marginTop: 16 }}>
+      <div className="form-section" style={{ marginBottom: 0 }}>
+        <h3>Sample data</h3>
+        <p style={{ margin: "0 0 14px", color: "var(--ink-muted)", lineHeight: 1.6 }}>
+          {present ? "The sample marina's docks, members, boats, reservations and other records are in the app." : "The sample marina isn't in the app."}
+        </p>
+        <div className="row" style={{ gap: 8 }}>
+          {present && <button className="btn danger" onClick={() => setAsk("remove")}>Remove sample data</button>}
+          {!isCloud && <button className="btn" onClick={() => setAsk("load")}>Start over with sample data</button>}
+        </div>
+      </div>
+      {ask === "remove" && (
+        <Confirm title="Remove sample data?" danger confirmLabel="Remove" onClose={() => setAsk(null)}
+          text="This removes the sample docks and slips, members, boats, reservations, tasks, dock walks, float plans, leads, contacts and activity. Anything you added yourself stays."
+          onConfirm={() => { removeSampleData(); toast("Sample data removed"); }} />
+      )}
+      {ask === "load" && (
+        <Confirm title="Start over with sample data?" danger confirmLabel="Start over" onClose={() => setAsk(null)}
+          text="Everything in the app on this device is replaced with the sample marina."
+          onConfirm={() => { resetData(); toast("Sample marina loaded"); }} />
+      )}
+    </div>
   );
 }
 

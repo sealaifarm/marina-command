@@ -9,11 +9,11 @@ import "./public.css";
 
 const FEATURES = [
   { icon: <MapIcon />, title: "Live marina map", text: "See every dock and slip in color. Tap a slip to see the boat, the member and what is coming next." },
-  { icon: <CalendarCheck />, title: "Reservations", text: "Book a slip in a few taps. Marina Command suggests the best fit for the boat and the dates." },
+  { icon: <CalendarCheck />, title: "Reservations", text: "When a boater calls, emails or walks up, add the reservation in a few taps. Marina Command suggests the best slip for the boat and the dates." },
   { icon: <Anchor />, title: "Arrivals and departures", text: "Today's comings and goings in one list. Check boats in and out with a single button." },
   { icon: <ClipboardCheck />, title: "Dock walks", text: "Walk the docks with your phone and mark each slip as you go. Problems turn into tasks on the spot." },
   { icon: <Wrench />, title: "Tasks and member requests", text: "Give work to your team, track what's done, and answer boaters' reports before they become complaints." },
-  { icon: <Users />, title: "Members, boats and leads", text: "Every boater, boat, contract and conversation in one place, including the people waiting for a slip." },
+  { icon: <Users />, title: "Members, boats and leads", text: "Every boater, boat and conversation in one place, including the people waiting for a slip." },
   { icon: <BarChart3 />, title: "Reports", text: "Occupancy, revenue and arrivals at a glance, ready to share with owners and managers." },
   { icon: <Smartphone />, title: "Works on any device", text: "Office computer, tablet in the dock house or phone on the pier. Nothing to install." },
 ];
@@ -25,38 +25,39 @@ const BENEFITS = [
 ];
 
 const STEPS = [
-  { title: "Add your docks", text: "Draw your docks and slips once. We'll help you bring in your current layout." },
-  { title: "Bring in your boaters", text: "Import members, boats and contracts from a spreadsheet, or add them as you go." },
-  { title: "Run your day", text: "Open the map each morning. Arrivals, tasks and reports are waiting for you." },
+  { title: "We set up your marina", text: "Our team builds your docks, slips and marina map with you, so it looks just like your marina." },
+  { title: "We bring in your data", text: "Send us your member and boat lists in any format. We import everything for you." },
+  { title: "You run your day", text: "Open the map each morning. Arrivals, tasks and requests are waiting for you." },
 ];
 
 const PLANS = [
   {
-    name: "Harbor", monthly: 149, blurb: "For small marinas getting organized.", slips: "Up to 75 slips",
-    items: ["Marina map and reservations", "Arrivals and departures", "Members and boats", "3 staff accounts", "Email support"],
+    name: "Harbor", monthly: 169, annual: 139, blurb: "For small marinas getting organized.", slips: "Up to 75 slips",
+    items: ["Onboarding: setup, map and data import", "Marina map and reservations", "Arrivals and departures", "Dock walks and tasks", "Members and boats", "3 staff accounts", "Email support"],
   },
   {
-    name: "Marina", monthly: 299, blurb: "For busy marinas with a full team.", slips: "Up to 300 slips", popular: true,
-    items: ["Everything in Harbor", "Dock walks and tasks", "Member requests and leads", "Unlimited staff accounts", "Reports and exports", "Phone support"],
+    name: "Marina", monthly: 299, annual: 249, blurb: "For busy marinas with a full team.", slips: "Up to 300 slips", popular: true,
+    items: ["Everything in Harbor", "Member requests and leads", "Unlimited staff accounts", "Reports and exports", "Phone support"],
   },
   {
-    name: "Fleet", monthly: null, blurb: "For groups running several marinas.", slips: "Unlimited slips",
-    items: ["Everything in Marina", "Multiple marinas, one login", "Group-wide reports", "Personal setup and data import", "Dedicated account manager"],
+    name: "Fleet", monthly: null, annual: null, blurb: "For groups running several marinas.", slips: "Unlimited slips",
+    items: ["Everything in Marina", "Multiple marinas, one login", "Group-wide reports", "Onboarding for every marina", "Dedicated account manager"],
   },
 ];
 
 const FAQS = [
-  { q: "How long does it take to get started?", a: "Most marinas are up and running in an afternoon. Add your docks and slips, bring in your members, and you're ready to take reservations." },
+  { q: "How do I get set up?", a: "We do it with you. Onboarding is included on every plan. Once you subscribe, our team sets up your docks and slips, builds your marina map and imports your members and boats, so you're ready from day one." },
   { q: "Do my staff need training?", a: "No. Marina Command is built for people who don't like computers. If they can send a text message, they can use it." },
-  { q: "Can I bring in my existing member list?", a: "Yes. Upload a spreadsheet of members and boats and we'll match them up. On the Fleet plan we do the import for you." },
+  { q: "Can I bring in my existing member list?", a: "Yes. Send us your spreadsheet or any list you have, and we'll import your members and boats for you as part of onboarding." },
+  { q: "Can boaters book online?", a: "Marina Command is for your team. Your staff add reservations when boaters call, email or walk up, so you stay in control of every slip." },
   { q: "Does it work on phones and tablets?", a: "Yes. It works in any modern web browser, so your dock team can use it on the pier and your office can use it at the desk." },
-  { q: "What happens after the free trial?", a: "Pick the plan that fits your marina. If it's not for you, simply stop. We never ask for a card to start the trial." },
+  { q: "How does the free trial work?", a: "For 7 days you can try everything on a ready-made example marina. Onboarding starts when you subscribe. If it's not for you, simply stop. We never ask for a card to start the trial." },
   { q: "Can I change plans later?", a: "Any time. Move up or down as your marina grows, and we'll adjust your bill straight away." },
 ];
 
 export default function Landing() {
   const session = useSession();
-  const [yearly, setYearly] = useState(true);
+  const [annual, setAnnual] = useState(true);
 
   return (
     <div className="pub">
@@ -96,9 +97,9 @@ export default function Landing() {
               <Link to="/login" className="btn lg">Log in</Link>
             </div>
             <div className="pub-fine">
-              <span><Check />Free for 30 days</span>
+              <span><Check />Free for 7 days</span>
               <span><Check />No card needed</span>
-              <span><Check />Set up in an afternoon</span>
+              <span><Check />Onboarding included</span>
             </div>
           </div>
           <ProductPreview />
@@ -146,7 +147,7 @@ export default function Landing() {
         <div className="pub-wrap">
           <div className="pub-sec-head">
             <span className="pub-kicker">How it works</span>
-            <h2>Up and running in three steps</h2>
+            <h2>We get you up and running</h2>
           </div>
           <div className="pub-steps">
             {STEPS.map((s, i) => (
@@ -165,10 +166,10 @@ export default function Landing() {
           <div className="pub-sec-head">
             <span className="pub-kicker">Pricing</span>
             <h2>Simple plans that grow with your marina</h2>
-            <p>Every plan starts with a free 30-day trial.</p>
+            <p>Try it free for 7 days. Every plan includes onboarding: once you subscribe, we set up your marina, build your map and import your data.</p>
             <div className="seg pub-seg">
-              <button className={!yearly ? "on" : ""} onClick={() => setYearly(false)}>Monthly</button>
-              <button className={yearly ? "on" : ""} onClick={() => setYearly(true)}>Yearly <span className="pub-save">2 months free</span></button>
+              <button className={!annual ? "on" : ""} onClick={() => setAnnual(false)}>Monthly</button>
+              <button className={annual ? "on" : ""} onClick={() => setAnnual(true)}>Annual <span className="pub-save">Best value</span></button>
             </div>
           </div>
           <div className="pub-plans">
@@ -180,8 +181,8 @@ export default function Landing() {
                 <div className="pub-price">
                   {p.monthly ? (
                     <>
-                      <span className="amt">${yearly ? Math.round((p.monthly * 10) / 12) : p.monthly}</span>
-                      <span className="per">/ month{yearly ? ", billed yearly" : ""}</span>
+                      <span className="amt">${annual ? p.annual : p.monthly}</span>
+                      <span className="per">/ month{annual ? ", billed annually" : ""}</span>
                     </>
                   ) : (
                     <span className="amt custom">Let's talk</span>
@@ -222,7 +223,7 @@ export default function Landing() {
         <div className="pub-final">
           <div>
             <h2>Ready for a calmer marina?</h2>
-            <p>Start your free trial today. It takes two minutes and no card.</p>
+            <p>Try it free for 7 days. When you're ready, we'll set up your marina with you.</p>
           </div>
           <div className="pub-cta-row">
             <Link to="/get-started" className="btn primary lg">Get started <ArrowRight /></Link>
