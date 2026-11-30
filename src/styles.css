@@ -66,7 +66,7 @@ svg { flex-shrink: 0; }
   transition: width .2s ease, transform .25s ease;
 }
 .sidebar .brand { display: flex; align-items: center; gap: 12px; padding: 4px 10px 26px; }
-.sidebar .brand img { width: 30px; height: 30px; filter: invert(1); }
+.sidebar .brand img { height: 26px; }
 .sidebar .brand span { font-size: 17px; font-weight: 700; color: #fff; letter-spacing: .2px; white-space: nowrap; }
 .nav { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; scrollbar-width: none; }
 .nav-item {
@@ -448,7 +448,7 @@ tbody td { padding: 16px 22px; vertical-align: middle; font-size: 13.5px; }
   .topbar { padding: 0 16px; gap: 10px; }
   .topbar .menu-btn { display: inline-flex; }
   .topbar .mobile-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; }
-  .topbar .mobile-brand img { width: 24px; height: 24px; }
+  .topbar .mobile-brand img { height: 22px; filter: brightness(0); }
   .topbar .search-wrap { display: none; }
   .topbar .search-wrap.mobile-open { display: block; position: absolute; left: 12px; right: 12px; max-width: none; }
   .user-chip > span:not(.avatar), .user-chip .chev { display: none; }
