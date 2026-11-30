@@ -23,6 +23,7 @@ export const ACCESS_MODULES: AccessModule[] = [
       { key: "/marina/tasks", label: "Tasks" },
       { key: "/marina/review", label: "Review" },
       { key: "/marina/docks", label: "Docks & Slips" },
+      { key: "/marina/contacts", label: "Contacts" },
     ],
   },
   {
@@ -31,7 +32,6 @@ export const ACCESS_MODULES: AccessModule[] = [
       { key: "/customers", label: "Members" },
       { key: "/customers/boats", label: "Boats" },
       { key: "/customers/leads", label: "Leads" },
-      { key: "/customers/contacts", label: "Contacts" },
       { key: "/customers/member-page", label: "Member Page" },
     ],
   },
@@ -51,19 +51,21 @@ export const ROLE_DEFAULTS: Record<Staff["role"], string[]> = {
   Office: ALL_PAGES.filter((p) => p !== EDIT_MAP),
   Dockhand: [
     "/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/review",
-    "/customers", "/customers/boats", "/customers/contacts",
+    "/marina/contacts", "/customers", "/customers/boats",
     "/reservations",
   ],
-  Maintenance: ["/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/review", "/customers/contacts"],
+  Maintenance: ["/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/review", "/marina/contacts"],
 };
+
+const MOVED: Record<string, string> = { "/marina/customer-reports": "/marina/review", "/customers/contacts": "/marina/contacts" };
 
 export const isManager = (s?: Staff) => s?.role === "Manager";
 
 export function allowedPages(s?: Staff): string[] {
   if (!s) return [];
   if (s.role === "Manager") return ALL_PAGES;
-  // pages renamed since a person's access was saved
-  return (s.allowed ?? ROLE_DEFAULTS[s.role]).map((p) => (p === "/marina/customer-reports" ? "/marina/review" : p));
+  // pages moved or renamed since a person's access was saved
+  return (s.allowed ?? ROLE_DEFAULTS[s.role]).map((p) => MOVED[p] ?? p);
 }
 
 /** Can this person open the given app path? */

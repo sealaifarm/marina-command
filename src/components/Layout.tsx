@@ -49,6 +49,7 @@ export function Layout() {
         { to: "/marina/float-plans", label: "Float Plans", badge: overdueFloat },
         { to: "/marina/tasks", label: "Tasks", badge: myOpenTasks, soft: true },
         { to: "/marina/docks", label: "Docks & Slips" },
+        { to: "/marina/contacts", label: "Contacts" },
       ],
     },
     {
@@ -57,7 +58,6 @@ export function Layout() {
         { to: "/customers", label: "Members" },
         { to: "/customers/boats", label: "Boats" },
         { to: "/customers/leads", label: "Leads" },
-        { to: "/customers/contacts", label: "Contacts" },
         { to: "/customers/member-page", label: "Member Page" },
       ],
     },
@@ -139,7 +139,6 @@ export function Layout() {
               <Avatar name={state.settings.name} size="sm" mint />
               <div style={{ minWidth: 0 }}>
                 <div style={{ color: "#fff", fontWeight: 600, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{state.settings.name}</div>
-                <div style={{ fontSize: 11.5, opacity: 0.6 }}>{state.slips.length} slips · {state.docks.length} docks</div>
               </div>
             </div>
           </div>

@@ -100,8 +100,8 @@ There is a sidebar with an icon and name for each module. Clicking a module expa
 | Module | Pages (route) |
 |---|---|
 | **Dashboard** | `/` |
-| **Marina** | Marina Map `/marina/map`, Dock Walks `/marina/dock-walks` (and `/marina/dock-walks/:walkId`), Review `/marina/review`, Float Plans `/marina/float-plans`, Tasks `/marina/tasks`, Docks & Slips `/marina/docks`. The layout editor is full screen at `/marina/map/edit` (the "Edit Map" permission) |
-| **Members** | Members `/customers` (slip holders only), Boats `/customers/boats` (member boats only), Leads `/customers/leads`, Contacts `/customers/contacts`, Member Page `/customers/member-page` |
+| **Marina** | Marina Map `/marina/map`, Dock Walks `/marina/dock-walks` (and `/marina/dock-walks/:walkId`), Review `/marina/review`, Float Plans `/marina/float-plans`, Tasks `/marina/tasks`, Docks & Slips `/marina/docks`, Contacts `/marina/contacts` (moved from Members; the old link redirects). The layout editor is full screen at `/marina/map/edit` (the "Edit Map" permission) |
+| **Members** | Members `/customers` (slip holders only), Boats `/customers/boats` (member boats only), Leads `/customers/leads`, Member Page `/customers/member-page` (the marina QR code, or look up one member and make their own QR code) |
 | **Reservations** | `/reservations` (one page; old Arrivals, Departures and Availability links redirect) |
 | **Reports** | `/reports` |
 | **Settings** (managers) | Marina `/settings`, Users & Access `/settings/users`, Preferences `/settings/preferences`. Old links (`/settings/layout`, `/settings/docks`, `/settings/members`, `/settings/customer-page`) redirect |

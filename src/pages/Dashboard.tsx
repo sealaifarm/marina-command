@@ -3,11 +3,13 @@ import { useNavigate } from "react-router-dom";
 import { LifeBuoy, Plus, ChevronRight, ClipboardList, Footprints, MapPin } from "lucide-react";
 import { useStore } from "../data/store";
 import type { Reservation } from "../data/types";
-import { byId, slipStatus, resBoat } from "../data/selectors";
+import { byId, fullName, slipStatus, resBoat, resGuest } from "../data/selectors";
 import { reviewCount } from "./Review";
 import { addDays, fmtDate, fmtTime, timeAgo, today, relDayLc } from "../lib/date";
 import { canOpen, EDIT_MAP } from "../lib/access";
 import { SlipPicker } from "../components/SlipPicker";
+import { Pill, SlipChip } from "../components/ui";
+import { AssignSlipButton, CheckInButton, CheckOutButton } from "./Reservations";
 
 export default function Dashboard() {
   const { state, open, assignSlip, toast } = useStore();
@@ -24,9 +26,6 @@ export default function Dashboard() {
   const usable = state.slips.filter((s) => !s.maintenance).length;
   const pct = Math.round((occupied / Math.max(1, usable)) * 100);
 
-  const arrivals = state.reservations.filter((r) => r.arrival === t && (r.status === "Confirmed" || r.status === "Pending"));
-  const arrived = state.reservations.filter((r) => r.arrival === t && r.status === "Checked in");
-  const departures = state.reservations.filter((r) => r.status === "Checked in" && r.departure <= t);
   const openTasks = state.tasks.filter((x) => x.status !== "Done");
   const overdueTasks = openTasks.filter((x) => x.due && x.due < t);
   const dueToday = openTasks.filter((x) => x.due === t);
@@ -36,7 +35,7 @@ export default function Dashboard() {
   type Attn = { key: string; icon: JSX.Element; tone: "red" | "amber" | "blue"; title: string; sub: string; go: () => void };
   const attention: Attn[] = [
     ...(can("/marina/float-plans") ? state.floatPlans.filter((f) => f.status === "Out" && new Date(f.returnBy).getTime() < Date.now()) : []).map((f) => ({ key: `fp${f.id}`, icon: <LifeBuoy />, tone: "amber" as const, title: `${f.boatName} is not back yet`, sub: `${f.name} · ${f.phone || "no phone"}`, go: () => open({ type: "floatplan", id: f.id }) })),
-    ...(can("/reservations") ? needSlip : []).map((r) => ({ key: `ns${r.id}`, icon: <MapPin />, tone: "amber" as const, title: `${resBoat(state, r)?.name} needs a slip`, sub: `Arriving ${relDayLc(r.arrival)}`, go: () => setAssigning(r) })),
+    ...(can("/reservations") ? needSlip.filter((r) => r.arrival !== t) : []).map((r) => ({ key: `ns${r.id}`, icon: <MapPin />, tone: "amber" as const, title: `${resBoat(state, r)?.name} needs a slip`, sub: `Arriving ${relDayLc(r.arrival)}`, go: () => setAssigning(r) })),
     ...(can("/marina/tasks") ? overdueTasks : []).map((x) => ({ key: `ot${x.id}`, icon: <ClipboardList />, tone: "red" as const, title: x.title, sub: `Overdue since ${relDayLc(x.due!)}`, go: () => open({ type: "task", id: x.id }) })),
   ];
 
@@ -68,20 +67,6 @@ export default function Dashboard() {
           <div className="hint">{occupied} of {usable} slips</div>
         </button>
         )}
-        {can("/reservations") && (
-        <button className="stat" onClick={() => nav("/reservations")}>
-          <div className="num">{arrivals.length}</div>
-          <div className="lbl">Arriving today</div>
-          <div className="hint">{arrived.length ? `${arrived.length} already in` : arrivals.length ? "Still to come" : "No more today"}</div>
-        </button>
-        )}
-        {can("/reservations") && (
-        <button className="stat" onClick={() => nav("/reservations?view=here")}>
-          <div className="num">{departures.length}</div>
-          <div className="lbl">Leaving today</div>
-          <div className="hint">Check-out by {fmtTime(state.settings.checkOutTime)}</div>
-        </button>
-        )}
         {can("/marina/tasks") && (
         <button className={`stat ${overdueTasks.length ? "amber" : ""}`} onClick={() => nav("/marina/tasks")}>
           <div className="num">{openTasks.length}</div>
@@ -97,6 +82,8 @@ export default function Dashboard() {
         </button>
         )}
       </div>
+
+      {can("/reservations") && <TodayBoats />}
 
       <div className="grid-3">
         <div className="card">
@@ -138,5 +125,52 @@ export default function Dashboard() {
         );
       })()}
     </>
+  );
+}
+
+/** Today's arrivals and departures, with what the dock needs to know. */
+function TodayBoats() {
+  const { state, open } = useStore();
+  const t = today();
+  const arriving = state.reservations
+    .filter((r) => r.arrival === t && (r.status === "Confirmed" || r.status === "Pending" || r.status === "Checked in"))
+    .sort((a, b) => (a.status === "Checked in" ? 1 : 0) - (b.status === "Checked in" ? 1 : 0) || (a.eta || "99").localeCompare(b.eta || "99"));
+  const leaving = state.reservations
+    .filter((r) => (r.status === "Checked in" && r.departure <= t) || (r.status === "Checked out" && r.departure === t))
+    .sort((a, b) => (a.status === "Checked out" ? 1 : 0) - (b.status === "Checked out" ? 1 : 0) || a.departure.localeCompare(b.departure));
+
+  const row = (r: Reservation, kind: "in" | "out") => {
+    const b = resBoat(state, r);
+    const g = resGuest(state, r);
+    const done = kind === "in" ? r.status === "Checked in" : r.status === "Checked out";
+    const late = kind === "out" && !done && r.departure < t;
+    return (
+      <div key={r.id} className={`list-row today-row ${done ? "done" : ""}`} onClick={() => open({ type: "reservation", id: r.id })}>
+        <div className="time">{kind === "in" ? (r.eta ? fmtTime(r.eta) : "—") : fmtTime(state.settings.checkOutTime)}</div>
+        <div className="grow">
+          <div className="strong small">{b?.name ?? "Boat"}{b ? <span className="muted"> · {b.length} ft</span> : null}</div>
+          <div className="small muted">{g && <span className="nowrap">{fullName(g)}</span>}{g?.phone && <span className="nowrap"> · {g.phone}</span>}{late && <span className="nowrap"> · was due {relDayLc(r.departure)}</span>}</div>
+        </div>
+        <div className="today-act" onClick={(e) => e.stopPropagation()}>
+          {r.slipId ? <SlipChip slipId={r.slipId} /> : kind === "in" && !done ? <AssignSlipButton r={r} small /> : null}
+          {done ? <Pill cls={kind === "in" ? "sp-blue" : "sp-gray"}>{kind === "in" ? "Checked in" : "Checked out"}</Pill>
+            : kind === "in" ? <CheckInButton r={r} small /> : <CheckOutButton r={r} small />}
+        </div>
+      </div>
+    );
+  };
+
+  const card = (title: string, list: Reservation[], kind: "in" | "out", empty: string) => (
+    <div className="card">
+      <div className="card-head"><h2>{title}</h2>{list.length > 0 && <span className="count-chip">{list.length}</span>}</div>
+      {list.length === 0 ? <div className="empty-inline" style={{ padding: "8px 24px 22px" }}>{empty}</div> : <div className="list">{list.map((r) => row(r, kind))}</div>}
+    </div>
+  );
+
+  return (
+    <div className="grid-2 today-grid">
+      {card("Arriving today", arriving, "in", "No arrivals today.")}
+      {card("Leaving today", leaving, "out", "No departures today.")}
+    </div>
   );
 }

@@ -680,6 +680,10 @@ td.av.tenant .av-label, td.av.oos .av-label { color: var(--ink-muted); }
 .task-check svg { width: 14px; height: 14px; }
 .task-check:hover { border-color: var(--status-won); color: var(--status-won); }
 .task-check.on { background: var(--status-won); border-color: var(--status-won); color: #fff; }
+.task-check.overdue { position: relative; border-color: var(--status-lost); background: var(--status-lost-soft); }
+.task-check.overdue::after { content: "!"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--status-lost); font-weight: 800; font-size: 14px; line-height: 1; }
+.task-check.overdue:hover { border-color: var(--status-won); background: var(--surface); color: var(--status-won); }
+.task-check.overdue:hover::after { content: none; }
 .report-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
 .report-card { padding: 18px 20px; cursor: pointer; transition: box-shadow .12s, border-color .12s; display: flex; flex-direction: column; }
 .report-card:hover { border-color: var(--ink-faint); }
@@ -1100,3 +1104,19 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
 .le-start span { font-size: 13px; color: var(--ink-muted); }
 .le-head .sub .le-link { font-size: inherit; padding: 0; }
 .le-alert.soft { background: #FCF1D6; color: #6B4E08; }
+
+/* Dashboard: today's arrivals and departures */
+.today-grid { margin-bottom: 18px; }
+.today-row .today-act { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.today-row.done .strong { color: var(--ink-muted); }
+@media (max-width: 560px) {
+  .today-row { flex-wrap: wrap; }
+  .today-row .today-act { width: 100%; padding-left: 80px; }
+}
+
+/* Member Page: one member's QR code */
+.member-qr-results { margin-top: 10px; display: flex; flex-direction: column; max-width: 420px; }
+.member-qr-row { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-radius: 12px; text-align: left; background: none; border: 0; cursor: pointer; font: inherit; color: inherit; }
+.member-qr-row:hover { background: #F4F4F1; }
+.member-qr-row .grow { display: flex; flex-direction: column; min-width: 0; }
+.member-qr-row .grow .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

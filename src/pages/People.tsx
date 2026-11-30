@@ -6,7 +6,7 @@ import { byId, fullName } from "../data/selectors";
 import { relDay, today } from "../lib/date";
 import { Avatar, Empty, LeadPill, PageHead, Pill, SlipChip } from "../components/ui";
 import { EditModal } from "../components/EditModal";
-import { AddBoat, contactFields, customerFields, leadFields } from "../components/details/Records";
+import { AddBoat, contactFields, customerFields, leadFields, newToken } from "../components/details/Records";
 import { customerPageUrl, QrPanel } from "../components/QrCode";
 
 function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
@@ -140,14 +140,75 @@ export function BoatsPage() {
 
 /* ================= MEMBER PAGE (QR) ================= */
 export function MemberPage() {
-  const { state } = useStore();
+  const { state, update } = useStore();
+  const [tab, setTab] = useState<"marina" | "member">("marina");
+  const [q, setQ] = useState("");
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const members = state.customers.filter((c) => c.kind === "tenant");
+  const picked = members.find((c) => c.id === pickedId);
+  const s = q.toLowerCase().trim();
+  const matches = s
+    ? members
+        .filter((c) => {
+          const boats = state.boats.filter((b) => b.ownerId === c.id).map((b) => `${b.name} ${b.slipId ?? ""}`).join(" ");
+          return `${fullName(c)} ${c.phone} ${c.email} ${boats}`.toLowerCase().includes(s);
+        })
+        .sort((a, b) => a.lastName.localeCompare(b.lastName))
+        .slice(0, 8)
+    : [];
+  const pick = (c: Customer) => {
+    if (!c.portalToken) update("customers", c.id, { portalToken: newToken() });
+    setPickedId(c.id);
+    setQ("");
+  };
+  const token = picked?.portalToken;
   return (
     <>
       <PageHead title="Member Page" />
       {state.publicCode ? (
-        <div className="card card-pad">
-          <QrPanel url={customerPageUrl(state.publicCode)} title={state.settings.name} subtitle="Need help or going out?" fileName={`${state.settings.name} QR code`} />
-        </div>
+        <>
+          <div className="filters">
+            <div className="seg">
+              <button className={tab === "marina" ? "on" : ""} onClick={() => setTab("marina")}>Marina</button>
+              <button className={tab === "member" ? "on" : ""} onClick={() => setTab("member")}>One member</button>
+            </div>
+          </div>
+          {tab === "marina" ? (
+            <div className="card card-pad">
+              <QrPanel url={customerPageUrl(state.publicCode)} title={state.settings.name} subtitle="Need help or going out?" fileName={`${state.settings.name} QR code`} />
+            </div>
+          ) : (
+            <div className="card card-pad member-qr">
+              <div className="search-wrap" style={{ maxWidth: 420 }}>
+                <Search />
+                <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Member name, boat or slip" />
+              </div>
+              {s && (
+                <div className="member-qr-results">
+                  {matches.map((c) => {
+                    const boats = state.boats.filter((b) => b.ownerId === c.id);
+                    return (
+                      <button key={c.id} type="button" className="member-qr-row" onClick={() => pick(c)}>
+                        <Avatar name={fullName(c)} size="sm" />
+                        <span className="grow"><b>{fullName(c)}</b><span className="small muted">{boats.map((b) => `${b.name}${b.slipId ? ` · ${b.slipId}` : ""}`).join(", ") || c.phone}</span></span>
+                      </button>
+                    );
+                  })}
+                  {matches.length === 0 && <div className="small muted" style={{ padding: "10px 4px" }}>No members match.</div>}
+                </div>
+              )}
+              {!s && picked && token && (
+                <div style={{ marginTop: 20 }}>
+                  <div className="cell-person" style={{ marginBottom: 14 }}>
+                    <Avatar name={fullName(picked)} />
+                    <div><div className="cell-main">{fullName(picked)}</div><div className="cell-sub">{state.boats.filter((b) => b.ownerId === picked.id).map((b) => `${b.name}${b.slipId ? ` · ${b.slipId}` : ""}`).join(", ")}</div></div>
+                  </div>
+                  <QrPanel url={customerPageUrl(state.publicCode, token)} title={fullName(picked)} subtitle={state.settings.name} fileName={`${fullName(picked)} QR code`} />
+                </div>
+              )}
+            </div>
+          )}
+        </>
       ) : (
         <div className="card"><Empty icon={<QrCodeIcon />} text="The member page needs one more database update. Run supabase/migrations/0002_customer_page.sql in Supabase, then refresh." /></div>
       )}

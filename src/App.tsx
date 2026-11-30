@@ -54,7 +54,8 @@ export default function App() {
             <Route path="customers" element={<CustomersPage />} />
             <Route path="customers/boats" element={<BoatsPage />} />
             <Route path="customers/leads" element={<LeadsPage />} />
-            <Route path="customers/contacts" element={<ContactsPage />} />
+            <Route path="marina/contacts" element={<ContactsPage />} />
+            <Route path="customers/contacts" element={<Navigate to="/marina/contacts" replace />} />
             <Route path="customers/member-page" element={<MemberPage />} />
             <Route path="reservations" element={<ReservationsPage />} />
             <Route path="reservations/arrivals" element={<Navigate to="/reservations" replace />} />

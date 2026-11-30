@@ -60,7 +60,7 @@ export function TasksPage() {
                 return (
                   <tr key={x.id} onClick={() => open({ type: "task", id: x.id })}>
                     <td style={{ paddingRight: 0 }}>
-                      <button className={`task-check ${x.status === "Done" ? "on" : ""}`} aria-label={x.status === "Done" ? "Reopen task" : "Mark done"} onClick={(e) => { e.stopPropagation(); toggle(x); }}><Check /></button>
+                      <button className={`task-check ${x.status === "Done" ? "on" : overdue ? "overdue" : ""}`} aria-label={x.status === "Done" ? "Reopen task" : overdue ? "Overdue, mark done" : "Mark done"} onClick={(e) => { e.stopPropagation(); toggle(x); }}><Check /></button>
                     </td>
                     <td>
                       <div className="cell-main">{x.title}</div>
