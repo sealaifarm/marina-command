@@ -1062,3 +1062,4 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
 .le-start b { font-size: 15px; }
 .le-start span { font-size: 13px; color: var(--ink-muted); }
 .le-head .sub .le-link { font-size: inherit; padding: 0; }
+.le-alert.soft { background: #FCF1D6; color: #6B4E08; }

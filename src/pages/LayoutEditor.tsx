@@ -15,7 +15,7 @@ import {
   type DockShape, type PlacedSlip, type Pt, type Rect, type WalkGeom,
 } from "../lib/layout";
 import { planPublish, type Draft, type DraftDock, type PublishPlan } from "../lib/layoutPublish";
-import { AREA_COLORS, areaFont, bowMark } from "../lib/mapLayout";
+import { AREA_COLORS, areaFont } from "../lib/mapLayout";
 
 /*
  * Marina layout editor: a full-screen canvas of water where managers shape their docks.
@@ -43,9 +43,13 @@ type DragState =
   | { kind: "turn"; key: string; center: Pt; a0: number; orig: Walkway[]; label0?: Pt; moved: boolean; before: Draft }
   | { kind: "draw"; start: Pt; startSnap: Snap | null; cur: Pt; snap: Snap | null; moved: boolean; sx: number; sy: number }
   | { kind: "pinch"; dist: number; view: View }
+  | { kind: "slips"; key: string; items: SlipAxis[]; w0: Pt; moved: boolean; before: Draft; click: Click }
   | { kind: "area"; id: string; w0: Pt; orig: MapArea; moved: boolean; before: Draft; click: Click }
   | { kind: "areaSize"; id: string; corner: string; orig: MapArea; moved: boolean; before: Draft }
   | { kind: "areaDraw"; start: Pt; cur: Pt; moved: boolean; sx: number; sy: number };
+
+/** a slip being moved by hand: its place, the directions along and out from its walkway, and how far it was already moved */
+type SlipAxis = { rowId: string; index: number; dir: Pt; n: Pt; a0: number; o0: number };
 
 type Clip =
   | { kind: "dock"; dock: DraftDock; slips: Slip[] }
@@ -579,6 +583,31 @@ function Editor() {
     toast(keys.length === 1 ? "Slip removed. Bring it back from its walkway." : `${keys.length} slips removed`, { label: "Undo", run: undo });
   };
 
+  /* ---------- moving single slips ---------- */
+  const slipAxes = (key: string, keys: string[]): SlipAxis[] => {
+    const sh = shapeOf(key);
+    if (!sh) return [];
+    return sh.slips.filter((p) => keys.includes(p.key)).flatMap((p) => {
+      const f = sh.walkways.find((g) => g.walkway.id === p.row.walkwayId);
+      if (!f) return [];
+      const m = p.row.moves?.[p.index];
+      return [{ rowId: p.row.id, index: p.index, dir: f.dir, n: mul(f.left, p.side === "left" ? 1 : -1), a0: m?.a ?? 0, o0: m?.o ?? 0 }];
+    });
+  };
+  /** move slips by a distance on the map; each goes along and out from its own walkway, in half feet, settling back home when close */
+  const moveSlips = (d: Draft, key: string, items: SlipAxis[], delta: Pt) => {
+    const l = dockIn(d, key).layout!;
+    const snap = (v: number) => { const r = Math.round(v * 2) / 2; return Math.abs(r) < 0.75 ? 0 : r; };
+    for (const it of items) {
+      const r = l.rows.find((x) => x.id === it.rowId);
+      if (!r) continue;
+      const a = snap(it.a0 + delta.x * it.dir.x + delta.y * it.dir.y), o = snap(it.o0 + delta.x * it.n.x + delta.y * it.n.y);
+      const mv = { ...(r.moves ?? {}) };
+      if (a || o) mv[it.index] = { a, o }; else delete mv[it.index];
+      r.moves = Object.keys(mv).length ? mv : undefined;
+    }
+  };
+
   /* ---------- text boxes ---------- */
   const setArea = (id: string, fn: (a: MapArea) => void) => commit((d) => { const a = (d.areas ?? []).find((x) => x.id === id); if (a) fn(a); });
   const addArea = (a: Omit<MapArea, "id">) => {
@@ -695,7 +724,10 @@ function Editor() {
       const l = dockIn(cur, dockKey).layout!;
       const ww = walk && !slip ? l.walkways.find((x) => x.id === walk) : undefined;
       const wholeDock = sel.dock === dockKey && !sel.walk && !sel.slips.length;
-      if (l.locked || slip) pan();
+      if (slip && !l.locked) {
+        const keys = sel.dock === dockKey && sel.slips.includes(slip) ? sel.slips : [slip];
+        drag.current = { kind: "slips", key: dockKey, items: slipAxes(dockKey, keys), w0: w, moved: false, before: cur, click };
+      } else if (l.locked || slip) pan();
       else if (wholeDock || badge) drag.current = { kind: "dock", key: dockKey, w0: w, orig: l.walkways, label0: l.label, moved: false, before: cur, click };
       else if (ww && !ww.locked) drag.current = { kind: "walk", key: dockKey, walk: ww.id, w0: w, orig: l.walkways, links: findLinks(l.walkways), moved: false, before: cur, click };
       else pan();
@@ -790,6 +822,23 @@ function Editor() {
       if (dr.kind === "walk") follow(dr.orig, next, dr.links, [dr.walk]);
       setSnapMark(snap?.pt ?? null);
       live(dr, withWalkways(cur, dr.key, next, dr.kind === "dock" && dr.label0 ? add(dr.label0, delta) : undefined));
+      return;
+    }
+    if (dr.kind === "slips") {
+      if (!dr.moved && dist(w, dr.w0) * ppf < 5) return;
+      if (!dr.moved) {
+        const keys = dr.items.map((it) => `${it.rowId}:${it.index}`);
+        if (sel.dock !== dr.key || !keys.every((k) => sel.slips.includes(k))) setSel({ dock: dr.key, walk: null, slips: keys });
+      }
+      const next = clone(dr.before);
+      const delta = sub(w, dr.w0);
+      moveSlips(next, dr.key, dr.items, delta);
+      if (dr.items.length === 1) {
+        const it = dr.items[0];
+        const m = dockIn(next, dr.key).layout!.rows.find((x) => x.id === it.rowId)?.moves?.[it.index];
+        tip(e, m ? `${m.a} ft along · ${m.o} ft out` : "In its place");
+      }
+      live(dr, next);
       return;
     }
     if (dr.kind === "label") {
@@ -942,9 +991,16 @@ function Editor() {
         else if (!ww) setConfirmDel(true);
         return;
       }
-      if (l.locked || sel.slips.length || ww?.locked) return;
       const step = e.shiftKey ? 10 : 1;
       const mv: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+      if (sel.slips.length) {
+        if (l.locked || !mv[e.key]) return;
+        e.preventDefault();
+        const items = slipAxes(d.key, sel.slips);
+        commit((x) => moveSlips(x, d.key, items, { x: mv[e.key][0], y: mv[e.key][1] }));
+        return;
+      }
+      if (l.locked || ww?.locked) return;
       const turn = k === "r" ? (e.shiftKey ? -15 : 15) : 0;
       if (!mv[e.key] && !turn) return;
       e.preventDefault();
@@ -1007,7 +1063,7 @@ function Editor() {
     : selArea ? <><b>Drag</b> to move · <b>corners</b> resize</>
     : !sel.dock ? <><b>Click</b> a walkway or slip to edit it · <b>click a dock letter</b> for the whole dock</>
     : selLocked ? <>Locked · unlock it on the right to change it</>
-    : sel.slips.length ? <><b>Shift-click</b> to add slips · <b>Delete</b> removes</>
+    : sel.slips.length ? <><b>Drag</b> or arrow keys to move · <b>Shift-click</b> to add slips · <b>Delete</b> removes</>
     : selWalk ? (selWalk.locked ? <>This walkway is locked</> : <><b>Drag</b> to move · drag an <b>end</b> to stretch · <b>+</b> continues it</>)
     : <><b>Drag</b> to move the whole dock · drag its <b>letter</b> to place the letter · round handle <b>turns</b> it</>;
 
@@ -1098,7 +1154,7 @@ function Editor() {
         <aside className="le-insp" aria-label="Details">
           <div className="le-insp-in">
             {review ? (
-              <Review plan={review} stale={stale} onBack={() => setReview(null)} onPublish={confirmPublish} onDiscard={discard} />
+              <Review plan={review} stale={stale} overlaps={shapes.flatMap((sh) => sh.slips.filter((p) => p.clash).map((p) => p.label))} onBack={() => setReview(null)} onPublish={confirmPublish} onDiscard={discard} />
             ) : edit && selArea ? (
               <AreaPanel a={selArea} isNew={newArea === selArea.id} commit={commit} onRemove={() => removeArea(selArea.id)} onDuplicate={() => insertAreaCopy(selArea)} onDone={() => setSel(NONE)} />
             ) : !edit ? (
@@ -1192,11 +1248,10 @@ function DockDrawing({ sh, s, ppf, edit, selected, dim, sel, live }: { sh: DockS
         const custom = !!p.slip && differs(p.slip, dockDefaults(sh.dock));
         return (
           <g key={p.key} data-slip={p.key} className="le-slip">
-            <rect x={-p.L / 2} y={-p.W / 2} width={p.L} height={p.W} rx={2.4} fill={on ? "var(--le-tile-on)" : fill}
-              stroke={edit ? (on ? "var(--ink)" : isNew ? "var(--le-accent)" : "var(--le-tile-line)") : "none"}
+            <rect x={-p.L / 2} y={-p.W / 2} width={p.L} height={p.W} rx={2.4} fill={on ? "var(--le-tile-on)" : edit && p.clash ? "#FDE3E1" : fill}
+              stroke={edit ? (on ? "var(--ink)" : p.clash ? "#D9534F" : isNew ? "var(--le-accent)" : "var(--le-tile-line)") : "none"}
               strokeWidth={edit ? (on ? 2.4 * s : 1 * s) : 0} strokeDasharray={edit && isNew && !on ? `${3 * s} ${2 * s}` : undefined}
               transform={`translate(${p.c.x} ${p.c.y}) rotate(${p.angle})`} />
-            {p.bow && <path d={bowMark(p.L, p.W, p.bow)} fill={ink} opacity={0.35} transform={`translate(${p.c.x} ${p.c.y}) rotate(${p.angle})`} pointerEvents="none" />}
             {edit && custom && <circle cx={p.c.x + Math.cos(p.angle * DEG) * (p.L / 2 - 3)} cy={p.c.y + Math.sin(p.angle * DEG) * (p.L / 2 - 3)} r={1.4} fill="var(--le-accent)" pointerEvents="none" />}
             <text className="le-lbl" fontSize={fs} fill={ink} transform={`translate(${p.c.x} ${p.c.y}) rotate(${readable(across ? p.angle + 90 : p.angle)})`}>{p.label}</text>
           </g>
@@ -1755,10 +1810,9 @@ function WalkPanel({ sh, walkId, commit, ensureSlip, go, reshape, onBranch, onRe
       <div className="le-side">
         <div className="le-side-h"><b>{title}</b>{!l.locked && <button className="le-link" onClick={() => setL((x) => { x.rows = x.rows.filter((y) => y.id !== r.id); })}>Remove {noun}s</button>}</div>
         <div className="seg le-seg" role="group" aria-label={`${title}: how boats tie up`}>
-          <button className={!tie ? "on" : ""} disabled={l.locked} onClick={() => setTie(undefined)}>Bow-in slips</button>
+          <button className={!tie ? "on" : ""} disabled={l.locked} onClick={() => setTie(undefined)}>Slips</button>
           <button className={tie ? "on" : ""} disabled={l.locked} onClick={() => setTie(r.sideTie ?? (sd === "right" ? "port" : "starboard"))}>Side-tie</button>
         </div>
-        {tie && <button className="le-link" style={{ alignSelf: "flex-start" }} disabled={l.locked} onClick={() => setR((y) => { y.sideTie = y.sideTie === "port" ? "starboard" : "port"; })}><ArrowLeftRight size={13} style={{ verticalAlign: -2, marginRight: 4 }} />Flip boat direction</button>}
         <div className="le-row">
           <label>{tie ? "Berths" : "Slips"}</label>
           <div className="le-stepper">
@@ -1783,7 +1837,17 @@ function WalkPanel({ sh, walkId, commit, ensureSlip, go, reshape, onBranch, onRe
           <Num id={`le-sb-${sd}`} label="Max boat beam" value={placed.length ? sameNum(placed.map((p) => p.size.beam)) : dockDefaults(d).beam} placeholder="—" min={3} max={90} disabled={l.locked || !placed.length}
             onChange={(v) => setSlips((sl) => { sl.width = v; })} />
         )}
-        <Num id={`le-sg-${sd}`} label={`Space before first ${noun}`} value={r.startGap} min={0} max={1000} disabled={l.locked} onChange={(v) => setR((y, _x, dr) => { y.startGap = v; grow(dr); })} />
+        <div className="le-row">
+          <label>Line up</label>
+          <div className="le-chips sm">
+            {([["start", "From end 1"], ["center", "Centered"], ["end", "To end 2"]] as const).map(([k, lbl]) => (
+              <button key={k} className={(r.align ?? "start") === k ? "on" : ""} disabled={l.locked} onClick={() => setR((y) => { y.align = k; })}>{lbl}</button>
+            ))}
+          </div>
+        </div>
+        {(r.align ?? "start") === "start" && <Num id={`le-sg-${sd}`} label="Space at end 1" value={r.startGap} min={0} max={1000} disabled={l.locked} onChange={(v) => setR((y, _x, dr) => { y.startGap = v; grow(dr); })} />}
+        {r.align === "end" && <Num id={`le-eg-${sd}`} label="Space at end 2" value={r.endGap} min={0} max={1000} disabled={l.locked} onChange={(v) => setR((y, _x, dr) => { y.endGap = v; grow(dr); })} />}
+        {placed.some((p) => r.moves?.[p.index]) && <button className="le-link" style={{ alignSelf: "flex-start" }} onClick={() => setR((y) => { y.moves = undefined; })}>Line up moved {noun}s again</button>}
         <div className="le-fine">
           {!r.fill && <button className="le-link" onClick={() => setR((y) => { y.fill = true; })}>Fill the whole walkway</button>}
           {slots - hidden > placed.length && <> {slots - hidden - placed.length} skipped (something in the way).</>}
@@ -1904,6 +1968,12 @@ function SlipPanel({ sh, keys, draft, commit, ensureSlip, go, onRemove }: {
           );
         })}
       </Section>
+      {places.some((p) => p.row.moves?.[p.index]) && (
+        <button className="le-link" style={{ alignSelf: "flex-start" }} onClick={() => commit((dr) => {
+          const lay = dr.docks.find((x) => x.key === d.key)!.layout!;
+          for (const p of places) { const r = lay.rows.find((x) => x.id === p.row.id); if (r?.moves) { delete r.moves[p.index]; if (!Object.keys(r.moves).length) r.moves = undefined; } }
+        })}>Put {one ? "it" : "them"} back in line</button>
+      )}
       {!sh.layout.locked && <button className="btn sm danger" onClick={() => onRemove(d.key, keys)}><Trash2 />Remove {one ? "this slip" : `these ${places.length} slips`}</button>}
       <div className="le-fine">Power, water and status: Settings › Docks &amp; Slips.</div>
     </>
@@ -1921,7 +1991,7 @@ function PreviewPanel({ shapes, live, onEdit }: { shapes: DockShape[]; live: Sli
   );
 }
 
-function Review({ plan, stale, onBack, onPublish, onDiscard }: { plan: PublishPlan; stale: boolean; onBack: () => void; onPublish: () => void; onDiscard: () => void }) {
+function Review({ plan, stale, overlaps, onBack, onPublish, onDiscard }: { plan: PublishPlan; stale: boolean; overlaps: string[]; onBack: () => void; onPublish: () => void; onDiscard: () => void }) {
   const renames = [...plan.slipRenames.entries()];
   const blocked = stale || plan.blockers.length > 0 || plan.duplicates.length > 0;
   const nothing = !plan.added.length && !plan.removed.length && !renames.length;
@@ -1957,6 +2027,15 @@ function Review({ plan, stale, onBack, onPublish, onDiscard }: { plan: PublishPl
           </div>
         </div>
       )}
+      {overlaps.length > 0 && (
+        <div className="le-alert soft">
+          <AlertTriangle />
+          <div>
+            <b>{overlaps.length === 1 ? "One slip overlaps" : `${overlaps.length} slips overlap`} something</b>
+            <span>Shown in red: {overlaps.slice(0, 10).join(", ")}{overlaps.length > 10 ? "…" : ""}. You can still publish.</span>
+          </div>
+        </div>
+      )}
       <div className="le-summary">
         {plan.added.length > 0 && <div><Plus /><span><b>{plan.added.length} new slip{plan.added.length === 1 ? "" : "s"}</b>{plan.added.length <= 8 ? `: ${plan.added.map((x) => x.id).join(", ")}` : ""}</span></div>}
         {plan.removed.length > 0 && <div><Minus /><span><b>{plan.removed.length} slip{plan.removed.length === 1 ? "" : "s"} removed</b>{plan.removed.length <= 8 ? `: ${plan.removed.map((x) => x.id).join(", ")}` : ""}</span></div>}
@@ -1982,7 +2061,6 @@ function MiniDock({ sh }: { sh: DockShape }) {
       {sh.slips.map((p) => (
         <g key={p.key} transform={`translate(${p.c.x} ${p.c.y}) rotate(${p.angle})`}>
           <rect x={-p.L / 2} y={-p.W / 2} width={p.L} height={p.W} rx={2.4} fill="#fff" stroke="var(--le-tile-line)" strokeWidth={0.8} />
-          {p.bow && <path d={bowMark(p.L, p.W, p.bow)} fill="var(--ink)" opacity={0.3} />}
         </g>
       ))}
     </g>

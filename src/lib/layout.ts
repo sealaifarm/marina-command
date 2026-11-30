@@ -58,6 +58,8 @@ export interface PlacedSlip {
   size: SlipSize;
   /** side-tie berths: which way the bow points, along the tile's W axis (+1 or -1 in the tile's own frame) */
   bow?: 1 | -1;
+  /** an existing slip that overlaps a walkway or another slip; it stays put (slips never vanish) and is drawn as a warning */
+  clash?: boolean;
   box: Rect;
 }
 
@@ -197,7 +199,7 @@ export function slipSize(dock: Dock, slip: Slip | undefined): SlipSize {
  * Where every slip of a dock goes, numbered in walking order.
  * `others`: walkways of the whole marina; a slip slot that one of them crosses is left out, as is one that overlaps
  * a slip placed before it or one in `avoid` (slips of docks shaped earlier),
- * unless `keepFilled` and a slip already lives there, which the map uses so no slip ever vanishes.
+ * A slip that already exists is never left out: it keeps its place and is marked `clash` (not on the map, `keepFilled`).
  */
 export function shapeDock(dock: Dock, layout: DockLayout, slips: Slip[], others: WalkGeom[] = [], keepFilled = false, avoid: PlacedSlip[] = []): DockShape {
   const walkways = layout.walkways.map(walkGeom);
@@ -217,27 +219,29 @@ export function shapeDock(dock: Dock, layout: DockLayout, slips: Slip[], others:
     // the tile's own W axis runs along the walkway; bows of side-tie boats point along it
     const yAxis = { x: -Math.sin(angle * DEG), y: Math.cos(angle * DEG) };
     const bow = tie ? ((dot(mul(f.dir, bowToward(row)), yAxis) > 0 ? 1 : -1) as 1 | -1) : undefined;
-    let start = row.startGap;
+    const span = Array.from({ length: count }, (_, i) => ext(i)).reduce((t, x) => t + x, 0);
+    let start = row.align === "center" ? (f.length - span) / 2 : row.align === "end" ? f.length - row.endGap - span : row.startGap;
     for (let i = 0; i < count; i++) {
       const sw = ext(i);
-      const along = start + sw / 2;
+      const mv = row.moves?.[i];
+      const along = start + sw / 2 + (mv?.a ?? 0);
       start += sw;
       const slip = byPlace.get(`${row.id}:${i}`);
       const size = slipSize(dock, slip);
       // bow-in: as long as the boat, out from the walkway. side-tie: as wide as the beam, out from the walkway
       const L = tie ? Math.max(4, size.beam) : size.length;
       const W = tie ? Math.max(4, sw - TIE_GAP) : Math.max(4, sw - SLIP_GAP);
-      const c = add(add(f.p0, mul(f.dir, along)), mul(n, f.width / 2 + SLIP_OFFSET + L / 2));
+      const c = add(add(f.p0, mul(f.dir, along)), mul(n, f.width / 2 + SLIP_OFFSET + L / 2 + (mv?.o ?? 0)));
       if (row.hidden?.includes(i)) continue;
       const box = rotBox(c, angle, L, W);
-      if (!(keepFilled && slip)) {
-        // a slip can't sit on another walkway, or on a slip placed before it
-        if ([...others, ...walkways].some((o) => o.walkway.id !== f.walkway.id && tileHitsWalkway(c, angle, L, W, o))) continue;
-        const me = { c, angle, L, W, box };
-        if (placed.some((q) => tilesOverlap(me, q))) continue;
-        if (!slip && avoid.some((q) => q.key !== `${row.id}:${i}` && tilesOverlap(me, q))) continue;
-      }
-      placed.push({ key: `${row.id}:${i}`, row, index: i, side: row.side, c, angle, L, W, number: 0, label: "", slip, size, box, bow });
+      // a new slot is left out where it would sit on another walkway or slip; an existing slip always stays and is flagged
+      const me = { c, angle, L, W, box };
+      const onWalk = [...others, ...walkways].some((o) => o.walkway.id !== f.walkway.id && tileHitsWalkway(c, angle, L, W, o));
+      const touching = placed.filter((q) => tilesOverlap(me, q));
+      const hit = onWalk || touching.length > 0 || avoid.some((q) => q.key !== `${row.id}:${i}` && tilesOverlap(me, q));
+      if (hit && !slip) continue;
+      if (!keepFilled) for (const q of touching) q.clash = true; // both slips of an overlap show it
+      placed.push({ key: `${row.id}:${i}`, row, index: i, side: row.side, c, angle, L, W, number: 0, label: "", slip, size, box, bow, clash: hit && !keepFilled ? true : undefined });
     }
   }
 
@@ -464,7 +468,7 @@ let seq = 0;
 export const lid = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 export function newRow(walkwayId: string, side: "left" | "right", o: Partial<SlipRow> = {}): SlipRow {
-  return { id: lid("r"), walkwayId, side, startGap: 2, endGap: 2, slipWidth: 16, slipLength: 36, fill: true, count: 0, ...o };
+  return { id: lid("r"), walkwayId, side, startGap: 2, endGap: 2, slipWidth: 16, slipLength: 36, fill: true, count: 0, align: "center", ...o };
 }
 
 export type TemplateKey = "straight" | "l" | "t" | "u" | "main" | "side" | "blank";
