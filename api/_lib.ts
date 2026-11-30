@@ -42,7 +42,7 @@ export async function sendInviteEmail(p: { to: string; name: string; marinaName:
   const html = `<!doctype html><html><body style="margin:0;background:#FAFAF9;font-family:Montserrat,Helvetica,Arial,sans-serif;color:#1B1B1B">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px"><tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fff;border:1px solid #EAEBE7;border-radius:20px;padding:32px">
-      <tr><td style="font-size:15px;font-weight:700;padding-bottom:24px">Marina Command</td></tr>
+      <tr><td style="padding-bottom:24px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding-right:10px;vertical-align:middle"><img src="${new URL(p.link).origin}/logo-dark.png" width="28" height="28" alt="" style="display:block;border:0"></td><td style="font-size:15px;font-weight:700;vertical-align:middle">Marina Command</td></tr></table></td></tr>
       <tr><td style="font-size:22px;font-weight:700;line-height:1.3;padding-bottom:12px">Join ${esc(p.marinaName)}</td></tr>
       <tr><td style="font-size:15px;line-height:1.6;color:#4a4a48;padding-bottom:24px">${first ? `Hi ${esc(first)}, ` : ""}${esc(p.inviterName)} invited you to join <b>${esc(p.marinaName)}</b> on Marina Command as <b>${esc(p.role)}</b>.</td></tr>
       <tr><td style="padding-bottom:24px"><a href="${p.link}" style="display:inline-block;background:#1B1B1B;color:#fff;text-decoration:none;font-weight:600;font-size:15px;padding:14px 26px;border-radius:999px">Accept invitation</a></td></tr>

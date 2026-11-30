@@ -8,7 +8,8 @@ With them it becomes the real multi-marina product.
 2. **SQL editor** → paste and run `supabase/migrations/0001_marina_command.sql`.
 3. **Authentication → URL configuration**
    - Site URL: your production URL (for example `https://marina-command.vercel.app`)
-   - Redirect URLs: add `https://YOUR-DOMAIN/**` and `http://localhost:3000/**`
+   - Redirect URLs: add `https://YOUR-DOMAIN/**`, `http://localhost:5173/**` and `http://localhost:3000/**`
+   - **Authentication → Emails → Templates**: paste the branded emails from `supabase/templates/` (see the README there).
 4. **Authentication → Providers → Email**: leave email sign-up on. "Confirm email" can stay on (recommended).
 5. **Project settings → API**: copy the Project URL, the `anon` public key and the `service_role` key.
 
