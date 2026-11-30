@@ -161,7 +161,7 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
         <div className="d-grid three">
           <DField label="Max length" value={`${slip.length} ft`} />
           <DField label="Max beam" value={`${slip.width} ft`} />
-          <DField label="Depth" value={`${slip.depth} ft`} />
+          <DField label="Water depth" value={`${slip.depth} ft`} />
           <DField label="Power" value={slip.power.join(" / ")} />
           <DField label="Water" value={slip.water ? "Yes" : "No"} />
           <DField label="Type" value={slip.type === "transient" ? "Guest" : "Annual"} />

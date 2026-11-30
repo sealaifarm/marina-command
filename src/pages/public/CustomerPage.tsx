@@ -59,7 +59,7 @@ async function submit(m: string, c: string, body: Record<string, unknown>) {
     const slipId = s.slips.some((x) => x.id === body.slipId) ? String(body.slipId) : null;
     const rep: CustomerReport = {
       id: `rp${id}`, customerId: cust?.id ?? null, reporterName: String(body.name || (cust ? `${cust.firstName} ${cust.lastName}` : "Member")), phone: String(body.phone ?? ""),
-      slipId, dockId: slipId ? slipId.split("-")[0] : null, category: body.category as CustomerReport["category"], message: String(body.message),
+      slipId, dockId: slipId ? s.slips.find((x) => x.id === slipId)?.dockId ?? null : null, category: body.category as CustomerReport["category"], message: String(body.message),
       status: "New", taskId: null, createdAt: new Date().toISOString(), source: "page",
     };
     s.reports = [rep, ...s.reports];

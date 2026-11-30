@@ -3,6 +3,7 @@ import type { ActivityItem, DockWalk, EntityRef, IssueKind, Reservation, State, 
 import { buildSeed } from "./seed";
 import { nowISO, today } from "../lib/date";
 import { byId, resBoat, residentBoat, sortPlaces } from "./selectors";
+import { applyPlan, type PublishPlan } from "../lib/layoutPublish";
 import { RECORD_KINDS, reloadStaff, saveMember, saveRecords, saveSettings, subscribeMarina, type RecordKind } from "./cloud";
 
 const KEY = "marina-command:v1";
@@ -51,6 +52,8 @@ interface Ctx {
   completeWalk: (walkId: string, createTasks: boolean) => number;
   discardWalk: (walkId: string) => void;
   resetData: () => void;
+  /** replace the docks and slips with a published layout, moving every reference to renamed slips */
+  publishLayout: (plan: PublishPlan) => void;
   // UI
   drawer: EntityRef[];
   open: (ref: EntityRef) => void;
@@ -286,6 +289,16 @@ export function StoreProvider({ children, initial, marinaId }: { children: React
 
   const resetData = useCallback(() => setState(buildSeed()), []);
 
+  const publishLayout = useCallback((plan: PublishPlan) => {
+    setState((s) => applyPlan(s, plan));
+    const bits = [
+      plan.added.length && `added ${plan.added.length} slip${plan.added.length === 1 ? "" : "s"}`,
+      plan.removed.length && `removed ${plan.removed.length}`,
+      plan.slipRenames.size && `renumbered ${plan.slipRenames.size}`,
+    ].filter(Boolean);
+    log(`Updated the marina layout${bits.length ? `: ${bits.join(", ")}` : ""}`);
+  }, [log]);
+
   const open = useCallback((ref: EntityRef) => setDrawer([ref]), []);
   const push = useCallback((ref: EntityRef) => setDrawer((d) => [...d, ref]), []);
   const back = useCallback(() => setDrawer((d) => d.slice(0, -1)), []);
@@ -294,10 +307,10 @@ export function StoreProvider({ children, initial, marinaId }: { children: React
   const value = useMemo<Ctx>(
     () => ({
       state, add, update, remove, setSettings, log, checkIn, checkOut, assignSlip, createTask,
-      startWalk, updateWalkEntry, completeWalk, discardWalk, resetData,
+      startWalk, updateWalkEntry, completeWalk, discardWalk, resetData, publishLayout,
       drawer, open, push, back, closeDrawer, toasts, toast, dismissToast,
     }),
-    [state, add, update, remove, setSettings, log, checkIn, checkOut, assignSlip, createTask, startWalk, updateWalkEntry, completeWalk, discardWalk, resetData, drawer, open, push, back, closeDrawer, toasts, toast, dismissToast],
+    [state, add, update, remove, setSettings, log, checkIn, checkOut, assignSlip, createTask, startWalk, updateWalkEntry, completeWalk, discardWalk, resetData, publishLayout, drawer, open, push, back, closeDrawer, toasts, toast, dismissToast],
   );
 
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;

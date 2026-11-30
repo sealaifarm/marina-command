@@ -1,6 +1,6 @@
 # Marina Command — Project Overview
 
-_Last updated: November 28, 2026_
+_Last updated: November 29, 2026_
 
 Marina Command is a web app for running a marina. Staff use it to see the docks, walk them, assign slips, check boats in and out, track work and manage customers. Simplicity is the guiding principle: someone with very little technical experience should understand every screen at a glance.
 
@@ -135,7 +135,8 @@ _Naming: the people the marina serves are called **Members** in the app (the Cus
 - Light-blue background.
 - Each dock has a dark letter badge, a gray T-head and a gray stem.
 - Slips are identical rounded tiles on both sides of the stem. Odd numbers are on the left, even on the right.
-- Layout is generated automatically from each slip's dock, number and side.
+- The layout comes from the Marina Layout editor (section 5.10): real dock shapes in feet on open water (no shoreline or buildings), slips drawn as long as their max boat length. Docks saved before the editor existed are drawn as straight docks until a manager reshapes them.
+- Managers see an **Edit layout** button in the toolbar.
 
 **Slip status colors:**
 - Blue: occupied.
@@ -318,15 +319,40 @@ _Simplified (Nov 29): a single table with filters **Upcoming, Staying now, Needs
 
 ### 5.9 Settings
 - **Marina:** name, address, office phone and email (save or undo).
-- **Docks & Slips:**
-  - A tab per dock and a table of slips: length, beam, depth, power, type, live status.
-  - Edit a slip: max length, max beam, depth, power (30A, 50A, 100A, multi-select), use (annual or guest), water.
-  - **Add slip** to a dock. The map updates automatically.
+- **Marina Layout** (`/settings/layout`): a preview of the map, an **Edit layout** button, and a table of docks (slips, number range, default slip size). Each row opens the editor on that dock (section 5.10).
+- **Docks & Slips:** the operational side, with no overlap with the layout.
+  - A tab per dock and a table of slips: size (read-only), power, water, use, live status.
+  - Edit a slip: power (30A, 50A, 100A, multi-select), use (annual or guest), water, manual status. Its size is shown with a link that opens the layout editor on that slip.
+  - Adding, removing, placing, naming and sizing slips happens in the layout editor.
 - **Users & Access** (managers only):
   - Staff list: name, email, role, what they can open, active status.
   - Add, edit, deactivate and reactivate (you can't deactivate yourself).
   - Editing a person lets you pick their role and switch modules and pages on or off (see section 8).
 - **Preferences:** check-in time, check-out time, guest rate ($ per ft per night), and the dock-walk interval in days (docks show as "Due" after it).
+
+### 5.10 Marina Layout editor (`src/pages/LayoutEditor.tsx`, `src/lib/layout.ts`, `src/lib/layoutPublish.ts`)
+Full screen at `/settings/layout/edit` (managers only; the old `/settings/docks/layout` link redirects). Opened from Settings → Marina Layout, the map's **Edit layout** button, and **Draw your docks** on a new marina. It covers only the physical layout; statuses, notes and bookings stay in their usual places.
+- **Walkways are free pieces.** Each is a straight segment with two ends and a width. Docks are groups of walkways, so any layout (straight, L, T, U, finger docks, irregular) can be built.
+  - **Draw a walkway** (pen tool or W): drag on the water. Starting or ending on another walkway joins it and puts the new walkway in that dock; drawing on open water starts a new dock.
+  - **Start from a shape** (D): Straight, L-shape, T-shape, U-shape, Main walkway (finger docks) or Just a walkway.
+  - **Click a dock** to move it (drag) or turn it (round handle, 15° steps). **Click again on a walkway** to move it on its own or drag either end to stretch and turn it. **+** past a free end continues it: turn left, straight, turn right or T-head.
+  - **Connections:** ends snap onto other walkways (their ends or anywhere along them) and a pink ring shows the joint. Moving a walkway brings along the pieces branching off it; a piece joining two walkways stretches. Alt turns snapping off. There is no grid.
+  - Arrow keys nudge (Shift for 10 ft), R turns 15°, Delete removes, Esc steps back.
+- **Slips** fill both sides of every walkway and skip any spot where another walkway or an earlier slip is in the way. Single slips can be removed (and brought back from their walkway).
+- **Locks:** a dock or a single walkway can be locked so it can't be moved or reshaped by accident.
+- **Side panel** with breadcrumbs (Marina › Dock › Walkway › Slip):
+  - Dock: letter, name, lock, **slip size defaults** (max boat length, max boat beam, water depth). Defaults never override a slip: changing one updates only the slips still on the old default, and says how many kept their own size. A link applies the defaults to every slip.
+  - **numbering** (zigzag, down and back, or side by side; first slip on the left or right; prefix, separator, first number, digits), walkway list with order (numbers run in this order), duplicate, delete.
+  - Walkway: name, length, width, direction, lock, "number from the other end", slips on each side (count, width and length of each slip, space before the first slip, fill, select all), continue from an end, remove.
+  - Number fields change the map as you type; each field edit is one undo step.
+  - Slip (or several, with Shift-click): custom name (stays put when numbers around it change), its own slip width (or the walkway's), slip length (max boat length), max boat beam and water depth (each marked Default or Own, with a reset to the default), remove. Power and water live in Docks & Slips.
+- **Draft and publish:** changes are a draft kept in this browser until **Publish**. Undo/redo (Ctrl+Z), Preview shows today's statuses on the new shape. Publish lists new, removed and renamed slips, and is blocked while a removed slip still has a boat or an active booking, or two slips would share a name. Publish only writes what the layout owns (dock shapes, and each slip's place, name, length, beam and depth) on top of the live slip records, so power, water, use and status changed meanwhile in Docks & Slips are kept. If someone else publishes while you have a draft, Publish is blocked and offers to start from the current layout. Blockers are checked again at the moment you confirm.
+- **Renumbering is safe:** slip ids are the numbers people see. When a slip's number changes, its boat, reservations, tasks, reports, dock-walk entries, float plans and activity move with it in the same change. Open tasks and reports on a removed slip stay on its dock; finished ones keep their history. Dock walks in progress drop the removed slips (unless already checked) and gain new ones. Float plans out on the water lose the removed slip. Customer-page reports take their dock from the slip record, not the slip's label.
+- **Side-tie berths:** each side of a walkway holds bow-in slips or side-tie berths (boats alongside, like a fuel or main dock), chosen in the walkway panel. A side-tie side is "Port side to" or "Starboard side to", which sets which way the bows point; an arrow on each berth shows the bow. A berth is as long as its max boat length (plus 4 ft) and reaches out as far as its max beam. Switching keeps every slip and lengthens the walkway if needed. There is a "Side-tie dock" shape too.
+- **Labels and areas** (T, or the text button): drag a box anywhere and type its text (two lines allowed), pick one of five colours, move it, resize it from the corners, duplicate or remove it. They're stored in the marina settings (`settings.areas`) and published with the layout, and show on the Marina Map and the Settings preview.
+- **Dock letters** can be dragged anywhere and turn with the dock; "Put the dock letter back" resets it.
+- **Shortcuts** (the keyboard button or ? shows them): Ctrl/⌘ C copy, V paste, X cut, D duplicate (dock, walkway, or a slip's size onto other slips), A select all slips, Z undo, Shift+Z or Y redo; arrows nudge, R turns, Delete removes, Esc steps back. Pasted docks land right of the marina; pasted walkways find free water beside the original.
+- **Depth vs draft:** depth is the water at a slip, draft is how deep a boat sits. The recommender needs a boat's draft plus clearance to fit the slip's depth.
 
 ---
 
@@ -376,8 +402,10 @@ All ids are strings. Dates are ISO `YYYY-MM-DD`; timestamps are full ISO strings
 | Entity | Fields |
 |---|---|
 | **MarinaSettings** | name, address, phone, email, checkInTime, checkOutTime, transientRate ($/ft/night), walkReminderDays |
-| **Dock** | id ("A"), name, description |
-| **Slip** | id ("A-01"), dockId, number, side (left/right), length, width (max beam), depth, power[] (30A/50A/100A), water, type (annual/transient), maintenance? (reason when unavailable), notes |
+| **Dock** | id ("A"), name, description, defaults? (length, beam, depth used for new slips and slips left on default), layout? (version 2: label? {x, y}, walkways[] {id, name?, x1, y1, x2, y2, width, locked?}, rows[] {walkwayId, side, startGap, endGap, slipWidth, widths? (per-slip widths by index), fill, count, hidden?}, numbering {scheme, prefix, separator, start, digits, startSide}, rows may set sideTie (port/starboard), locked?, shape) |
+| **Walkway** | id, parentId?, at (ft along parent, or "end"), turn (°), centered? (T-heads), length, width (ft) |
+| **SlipRow** | id, walkwayId, side, startGap, endGap, slipWidth, slipLength, fill, count |
+| **Slip** | id ("A-01"), dockId, number, side (left/right), length, width (max beam), depth, power[] (30A/50A/100A), water, type (annual/transient), maintenance? (reason when unavailable), notes, rowId? + index? (its place in the layout), name? (custom label) |
 | **Customer** | id, firstName, lastName, phone, email, city, kind (tenant/transient), since, notes |
 | **Boat** | id, name, make, type (Sail/Power/Catamaran/Trawler), year, length, beam, draft, power, registration, ownerId → Customer, slipId → Slip (home slip, null if none), notes |
 | **Reservation** | id, code ("GT-1040"), customerId, boatId, slipId (nullable), arrival, departure, eta ("14:00"), status (Pending/Confirmed/Checked in/Checked out/Cancelled), rate, notes, createdAt |
@@ -478,7 +506,9 @@ src/
     auth.ts               local session (sign in/out, useSession)
     date.ts               local-date helpers and formatting
     recommend.ts          slip compatibility + ranking
-    mapLayout.ts          map geometry (docks, T-heads, slip tiles)
+    layout.ts             dock geometry in feet, templates, conversion of older docks
+    layoutPublish.ts      publish plan: new/removed/renumbered slips, moving references
+    mapLayout.ts          layout.ts scaled for the Marina Map
   components/
     Layout.tsx            sidebar, top bar, global modals (reservation/task), toasts
     GlobalSearch.tsx      top-bar search
@@ -490,7 +520,7 @@ src/
   pages/
     Dashboard, MarinaMap, DockWalks, MarinaWork (Tasks + Member Reports),
     People (Customers, Boats, Leads, Contacts), Reservations (list, Arrivals,
-    Departures, Availability), Reports, Settings
+    Departures, Availability), Reports, Settings, LayoutEditor
     public/Landing.tsx, public/Login.tsx, public/public.css
 ```
 
@@ -518,9 +548,9 @@ src/
 5. **No messaging.** There are no confirmation emails or texts and no reminders. Call, Text and Email buttons open the device's own apps.
 6. **No import or export**, although the website mentions spreadsheet import and report exports.
 7. **Docks:**
-   - You can add docks (with N identical slips) and add or edit slips. You can't yet rename or delete docks, or delete slips.
-   - The map layout is automatic (odd slips left, even right). Custom shapes such as side-tie walls or real positions are not supported.
-   - The website's "draw your docks" step is not built yet.
+   - The layout editor handles dock shapes, adding, renaming and deleting docks, and adding or removing slips.
+   - Not yet: side-tie berths (boats lying along a walkway), moorings, landmarks (fuel dock, office), tracing over an aerial photo, warnings when docks overlap, and drafts shared between devices.
+   - Dock walks still list slips by number rather than by walking route.
 8. **No deleting customers or boats.** Leads, tasks and contacts can be deleted.
 9. **Dock walk results don't update other records.** For example, finding a different boat doesn't reassign the slip; it only creates a task.
 10. **Single marina only**, although the Fleet plan promises several marinas.
@@ -544,6 +574,6 @@ src/
 3. Tie page access to the signed-in user, and enforce it on the server.
 4. Add annual and seasonal contracts, invoicing and payments.
 5. Add reservation confirmations and reminders by email or text.
-6. Build a dock and slip editor (add or remove docks, place slips) to match the website's onboarding promise.
+6. Layout editor phase 3: side-tie berths, moorings, landmarks and tracing over an aerial photo.
 7. Add CSV import and export for customers, boats and reports.
 8. Initialize git, push to `sealaifarm/marina-command`, and add basic tests for recommendations and availability.
