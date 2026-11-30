@@ -157,7 +157,6 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
               <div className="alert amber"><AlertTriangle /><div className="grow">Slip {slipId} is no longer free for these dates.</div><button className="btn sm" onClick={() => setSlipId(null)}>Clear</button></div>
             )}
             <SlipChooser matches={matches ?? []} selected={slipId} onSelect={setSlipId} />
-            {!slipId && <div className="small muted" style={{ marginTop: 10 }}>You can also save without a slip and assign one later.</div>}
           </>
         )}
       </div>

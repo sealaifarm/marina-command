@@ -48,6 +48,7 @@ export function Layout() {
         { to: "/marina/review", label: "Review", badge: reviewCount(state) },
         { to: "/marina/float-plans", label: "Float Plans", badge: overdueFloat },
         { to: "/marina/tasks", label: "Tasks", badge: myOpenTasks, soft: true },
+        { to: "/marina/docks", label: "Docks & Slips" },
       ],
     },
     {
@@ -57,6 +58,7 @@ export function Layout() {
         { to: "/customers/boats", label: "Boats" },
         { to: "/customers/leads", label: "Leads" },
         { to: "/customers/contacts", label: "Contacts" },
+        { to: "/customers/member-page", label: "Member Page" },
       ],
     },
     { key: "reservations", label: "Reservations", icon: <CalendarCheck />, to: "/reservations" },
@@ -65,11 +67,7 @@ export function Layout() {
       key: "settings", label: "Settings", icon: <Settings />, to: "/settings",
       subs: [
         { to: "/settings", label: "Marina" },
-        { to: "/settings/layout", label: "Marina Layout" },
-        { to: "/settings/docks", label: "Docks & Slips" },
-        { to: "/settings/members", label: "Members & Boats" },
         { to: "/settings/users", label: "Users & Access" },
-        { to: "/settings/customer-page", label: "Member Page" },
         { to: "/settings/preferences", label: "Preferences" },
       ],
     },

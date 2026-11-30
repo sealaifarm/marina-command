@@ -51,9 +51,26 @@ export function CustomerHeader({ id }: { id: string }) {
   );
 }
 
+/** add a member's boat; the owner list is the marina's members */
+export function AddBoat({ ownerId, onClose, onAdd }: { ownerId?: string; onClose: () => void; onAdd: (b: Boat) => void }) {
+  const { state } = useStore();
+  const members = state.customers.filter((c) => c.kind === "tenant").sort((a, b) => a.lastName.localeCompare(b.lastName));
+  return (
+    <EditModal
+      title="Add boat"
+      fields={[{ key: "ownerId", label: "Owner", type: "select", span: true, options: members.map((c) => ({ value: c.id, label: `${c.lastName}, ${c.firstName}` })) }, ...boatFields]}
+      initial={{ ownerId: ownerId ?? members[0]?.id ?? "", name: "", make: "", type: "Power", year: new Date().getFullYear(), length: "", beam: "", draft: "", power: "30A", registration: "" }}
+      saveLabel="Add boat"
+      onClose={onClose}
+      onSave={(v) => onAdd({ id: uid("b"), ...(v as object), slipId: null, notes: "" } as Boat)}
+    />
+  );
+}
+
 export function CustomerBody({ id }: { id: string }) {
-  const { state, update } = useStore();
+  const { state, update, add, log } = useStore();
   const go = useGo(true);
+  const [addingBoat, setAddingBoat] = useState(false);
   const c = byId(state.customers, id);
   if (!c) return null;
   const boats = state.boats.filter((b) => b.ownerId === c.id);
@@ -76,8 +93,9 @@ export function CustomerBody({ id }: { id: string }) {
         <ContactButtons phone={c.phone} email={c.email} />
       </div>
       <div className="d-section">
-        <h3>Boats</h3>
+        <h3>Boats {c.kind === "tenant" && <button className="link" onClick={() => setAddingBoat(true)}>Add boat</button>}</h3>
         {boats.length === 0 && <div className="empty-inline" style={{ paddingTop: 0 }}>No boats yet.</div>}
+        {addingBoat && <AddBoat ownerId={c.id} onClose={() => setAddingBoat(false)} onAdd={(b) => { add("boats", b); log(`Added boat ${b.name}`, { boatId: b.id, customerId: b.ownerId }); go({ type: "boat", id: b.id }); }} />}
         {boats.map((b) => {
           const guestSlip = state.reservations.find((r) => r.boatId === b.id && r.status === "Checked in")?.slipId;
           const slip = b.slipId ?? guestSlip ?? null;
@@ -125,7 +143,7 @@ export function CustomerActions({ id }: { id: string }) {
       <button className="btn push" onClick={() => setEdit(true)}><Pencil />Edit</button>
       {qr && c.portalToken && state.publicCode && (
         <Modal title={`QR code for ${fullName(c)}`} onClose={() => setQr(false)}>
-          <p className="small muted" style={{ margin: "0 0 18px" }}>Scanning it opens the customer page with {c.firstName}'s name, boat and slip already filled in. Only give it to {c.firstName}.</p>
+          <p className="small muted" style={{ margin: "0 0 18px" }}>Only for {c.firstName}.</p>
           <QrPanel url={customerPageUrl(state.publicCode, c.portalToken)} title={fullName(c)} subtitle={state.settings.name} fileName={`${fullName(c)} QR code`} />
           <div style={{ height: 22 }} />
         </Modal>
@@ -161,7 +179,7 @@ export function BoatBody({ id }: { id: string }) {
   const stay = state.reservations.find((r) => r.boatId === b.id && r.status === "Checked in");
   const res = state.reservations.filter((r) => r.boatId === b.id).sort((a, z) => z.arrival.localeCompare(a.arrival));
   const t = today();
-  const annualOptions = state.slips.filter((s) => s.type === "annual" && (s.id === b.slipId || evaluateSlip(state, s, b, t, "2999-01-01").fits));
+  const annualOptions = state.slips.filter((s) => (s.id === b.slipId || evaluateSlip(state, s, b, t, "2999-01-01").fits));
   return (
     <>
       <div className="d-section">
@@ -186,7 +204,6 @@ export function BoatBody({ id }: { id: string }) {
               <option value="">No home slip</option>
               {annualOptions.map((s) => <option key={s.id} value={s.id}>{s.id} · {s.length} ft · {s.power.join("/")}</option>)}
             </select>
-            <div className="hint">Only empty annual slips that fit this boat are listed.</div>
           </div>
         )}
         {b.slipId && <LinkCard icon={<MapPin />} title={`Home slip ${b.slipId}`} sub="Annual slip" onClick={() => go({ type: "slip", id: b.slipId! })} />}

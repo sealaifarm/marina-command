@@ -6,18 +6,19 @@ import MarinaMap from "./pages/MarinaMap";
 import { DockWalkRun, DockWalksPage } from "./pages/DockWalks";
 import { TasksPage } from "./pages/MarinaWork";
 import ReviewPage from "./pages/Review";
-import { BoatsPage, ContactsPage, CustomersPage, LeadsPage } from "./pages/People";
+import { BoatsPage, ContactsPage, CustomersPage, LeadsPage, MemberPage } from "./pages/People";
+import DocksSlipsPage from "./pages/DocksSlips";
 import { ReservationsPage } from "./pages/Reservations";
 import ReportsPage from "./pages/Reports";
 import FloatPlansPage from "./pages/FloatPlans";
-import LayoutEditor, { SettingsLayout } from "./pages/LayoutEditor";
+import LayoutEditor from "./pages/LayoutEditor";
 import Landing from "./pages/public/Landing";
 import CustomerPage from "./pages/public/CustomerPage";
 import Login, { ForgotPassword, Join, ResetPassword } from "./pages/public/Login";
 import { CloudGate, Splash } from "./components/CloudGate";
 import { isCloud } from "./lib/supabase";
 import { useSession } from "./lib/auth";
-import { SettingsCustomerPage, SettingsDocks, SettingsMembers, SettingsMarina, SettingsPreferences, SettingsUsers } from "./pages/Settings";
+import { SettingsMarina, SettingsPreferences, SettingsUsers } from "./pages/Settings";
 
 export default function App() {
   return (
@@ -31,8 +32,13 @@ export default function App() {
           <Route path="join" element={<Join />} />
           <Route path="m/:code" element={<CustomerPage />} />
           <Route element={<RequireSession />}>
-          <Route path="settings/layout/edit" element={<LayoutEditor />} />
+          <Route path="marina/map/edit" element={<LayoutEditor />} />
+          <Route path="settings/layout/edit" element={<OldEditorLink />} />
           <Route path="settings/docks/layout" element={<OldEditorLink />} />
+          <Route path="settings/layout" element={<OldEditorLink />} />
+          <Route path="settings/docks" element={<Navigate to="/marina/docks" replace />} />
+          <Route path="settings/customer-page" element={<Navigate to="/customers/member-page" replace />} />
+          <Route path="settings/members" element={<Navigate to="/customers" replace />} />
           <Route element={<Layout />}>
             <Route index element={<Dashboard />} />
             <Route path="marina" element={<Navigate to="/marina/map" replace />} />
@@ -43,23 +49,21 @@ export default function App() {
             <Route path="marina/float-plans" element={<FloatPlansPage />} />
             <Route path="marina/tasks" element={<TasksPage />} />
             <Route path="marina/review" element={<ReviewPage />} />
+            <Route path="marina/docks" element={<DocksSlipsPage />} />
             <Route path="marina/customer-reports" element={<Navigate to="/marina/review?type=requests" replace />} />
             <Route path="customers" element={<CustomersPage />} />
             <Route path="customers/boats" element={<BoatsPage />} />
             <Route path="customers/leads" element={<LeadsPage />} />
             <Route path="customers/contacts" element={<ContactsPage />} />
+            <Route path="customers/member-page" element={<MemberPage />} />
             <Route path="reservations" element={<ReservationsPage />} />
             <Route path="reservations/arrivals" element={<Navigate to="/reservations" replace />} />
             <Route path="reservations/departures" element={<Navigate to="/reservations?view=here" replace />} />
             <Route path="reservations/availability" element={<Navigate to="/reservations" replace />} />
             <Route path="reports" element={<ReportsPage />} />
             <Route path="settings" element={<SettingsMarina />} />
-            <Route path="settings/layout" element={<SettingsLayout />} />
-            <Route path="settings/docks" element={<SettingsDocks />} />
             <Route path="settings/users" element={<SettingsUsers />} />
             <Route path="settings/preferences" element={<SettingsPreferences />} />
-            <Route path="settings/customer-page" element={<SettingsCustomerPage />} />
-            <Route path="settings/members" element={<SettingsMembers />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
           </Route>
@@ -68,10 +72,10 @@ export default function App() {
   );
 }
 
-/** the editor's first address, kept so saved links still work */
+/** the editor's earlier addresses, kept so saved links still work */
 function OldEditorLink() {
   const loc = useLocation();
-  return <Navigate to={`/settings/layout/edit${loc.search}`} replace />;
+  return <Navigate to={`/marina/map/edit${loc.search}`} replace />;
 }
 
 /* Signed out: the home page shows the public site, every app page goes to the login. */

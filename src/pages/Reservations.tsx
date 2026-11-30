@@ -136,7 +136,7 @@ export function ReservationsPage() {
 
   return (
     <>
-      <PageHead title="Reservations" sub="Who's coming, who's here, and which slip they're in." />
+      <PageHead title="Reservations" />
       <div className="filters">
         {VIEWS.map(([k, l]) => (
           <button key={k} className={`pill ${view === k ? "active" : ""}`} onClick={() => setView(k)}>

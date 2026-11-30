@@ -33,7 +33,7 @@ export function overdueBy(f: FloatPlan) {
 export function FloatPlanStatus({ f }: { f: FloatPlan }) {
   if (f.status === "Returned") return <span className="status-pill sp-green">Back</span>;
   if (f.status === "Cancelled") return <span className="status-pill sp-gray">Cancelled</span>;
-  if (isOverdue(f)) return <span className="status-pill sp-red">Overdue {overdueBy(f)}</span>;
+  if (isOverdue(f)) return <span className="status-pill sp-amber">Overdue {overdueBy(f)}</span>;
   return <span className="status-pill sp-blue">Out</span>;
 }
 
@@ -58,7 +58,7 @@ export function FloatPlanBody({ id }: { id: string }) {
   return (
     <>
       {overdue && (
-        <div className="alert red"><div className="grow"><b>Not back yet.</b> Expected {fmtWhen(f.returnBy).toLowerCase()}. Call them, then their emergency contact.</div></div>
+        <div className="alert amber"><div className="grow"><b>Not back yet.</b> Expected {fmtWhen(f.returnBy).toLowerCase()}.</div></div>
       )}
       <div className="d-section">
         <h3>Trip</h3>

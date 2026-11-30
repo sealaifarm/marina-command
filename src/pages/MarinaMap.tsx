@@ -22,7 +22,7 @@ const TILE: Record<SlipStatus, string> = {
 };
 import { SlipActions, SlipBody, SlipHeader } from "../components/details/SlipDetails";
 import { Empty, useEscape } from "../components/ui";
-import { canOpen } from "../lib/access";
+import { canOpen, EDIT_MAP } from "../lib/access";
 
 type View = { x: number; y: number; w: number; h: number };
 
@@ -320,8 +320,8 @@ export default function MarinaMap() {
           <button className={!dockFocus ? "on" : ""} onClick={() => focusDock(null)}>All</button>
           {state.docks.map((d) => <button key={d.id} className={dockFocus === d.id ? "on" : ""} onClick={() => focusDock(dockFocus === d.id ? null : d.id)}>Dock {d.id}</button>)}
         </div>
-        {canOpen(me, "/settings/layout") && state.docks.length > 0 && (
-          <Link className="btn sm map-edit" to={`/settings/layout/edit${dockFocus ? `?dock=${dockFocus}` : ""}`} title="Change the shape of your docks"><PenLine />Edit layout</Link>
+        {canOpen(me, EDIT_MAP) && state.docks.length > 0 && (
+          <Link className="btn sm map-edit" to={`${EDIT_MAP}${dockFocus ? `?dock=${dockFocus}` : ""}`}><PenLine />Edit Map</Link>
         )}
         <div className="map-legend">
           {legend.map((l) => (
@@ -338,7 +338,7 @@ export default function MarinaMap() {
         <div className="map-canvas" ref={wrapRef}>
           {state.docks.length === 0 && (
             <div className="map-empty">
-              <div className="card"><Empty icon={<Anchor />} text="Your docks will appear here once they're added." action={canOpen(me, "/settings/layout") ? <Link className="btn primary" to="/settings/layout/edit?add=1"><Plus />Draw your docks</Link> : undefined} /></div>
+              <div className="card"><Empty icon={<Anchor />} text="Your docks will appear here once they're added." action={canOpen(me, EDIT_MAP) ? <Link className="btn primary" to={`${EDIT_MAP}?add=1`}><Plus />Draw your docks</Link> : undefined} /></div>
             </div>
           )}
           <svg

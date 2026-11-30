@@ -7,7 +7,7 @@ import { DField, LinkCard, Modal, Field } from "../ui";
 import { ContactButtons, History, NotesBox, useGo, type HistoryRow } from "./common";
 import { useUI } from "../Layout";
 import { CheckInButton, CheckOutButton } from "../../pages/Reservations";
-import { isManager } from "../../lib/access";
+import { canOpen } from "../../lib/access";
 
 export function SlipHeader({ slipId }: { slipId: string }) {
   const { state } = useStore();
@@ -20,7 +20,6 @@ export function SlipHeader({ slipId }: { slipId: string }) {
       <h2>Slip {slip.id}</h2>
       <div className="meta-row">
         <span className="status-pill" style={{ background: st.soft, color: st.text }}>{st.label}</span>
-        {slip.type === "transient" && <span className="status-pill plain sp-gray">Guest slip</span>}
         <span className="small muted">{slip.length} ft · {slip.power.join(" / ")}</span>
       </div>
     </>
@@ -69,7 +68,7 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
         <div className="alert amber">
           <Info />
           <div className="grow"><b>Temporarily available{temp.until ? ` until ${fmtDay(temp.until)}` : ""}.</b> {temp.reason}</div>
-          {temp.manual && isManager(byId(state.staff, state.currentUserId)) && (
+          {temp.manual && canOpen(byId(state.staff, state.currentUserId), "/marina/docks") && (
             <button className="btn sm" onClick={() => { update("slips", slip.id, { statusOverride: undefined, statusNote: undefined, tempUntil: undefined }); log(`Slip ${slip.id} status back to automatic`, { slipId: slip.id }); }}>Undo</button>
           )}
         </div>
@@ -77,8 +76,8 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
       {!slip.maintenance && slip.statusOverride === "occupied" && (
         <div className="alert blue">
           <Info />
-          <div className="grow"><b>Set to Occupied by a manager.</b> {slip.statusNote}</div>
-          {isManager(byId(state.staff, state.currentUserId)) && (
+          <div className="grow"><b>Set to Occupied.</b> {slip.statusNote}</div>
+          {canOpen(byId(state.staff, state.currentUserId), "/marina/docks") && (
             <button className="btn sm" onClick={() => { update("slips", slip.id, { statusOverride: undefined, statusNote: undefined }); log(`Slip ${slip.id} status back to automatic`, { slipId: slip.id }); }}>Undo</button>
           )}
         </div>
@@ -163,8 +162,6 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
           <DField label="Max beam" value={`${slip.width} ft`} />
           <DField label="Water depth" value={`${slip.depth} ft`} />
           <DField label="Power" value={slip.power.join(" / ")} />
-          <DField label="Water" value={slip.water ? "Yes" : "No"} />
-          <DField label="Type" value={slip.type === "transient" ? "Guest" : "Annual"} />
         </div>
       </div>
 

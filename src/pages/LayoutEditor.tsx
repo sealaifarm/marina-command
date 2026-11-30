@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  AlertTriangle, Anchor, ArrowDown, ArrowLeft, ArrowUp, ArrowLeftRight, Check, ChevronRight, Copy, Keyboard, Lock, Maximize, Minus, MousePointer2, PenLine, Plus,
+  AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, ArrowLeftRight, Check, ChevronRight, Copy, Keyboard, Lock, Maximize, Minus, MousePointer2, PenLine, Plus,
   Redo2, RotateCw, Trash2, Type, Undo2, Unlock, X,
 } from "lucide-react";
 import { useStore } from "../data/store";
-import { Empty, PageHead } from "../components/ui";
 import type { Dock, MapArea, Slip, SlipNumbering, SlipRow, SlipSize, Walkway } from "../data/types";
 import { byId, slipStatus } from "../data/selectors";
-import { canOpen } from "../lib/access";
+import { canOpen, EDIT_MAP } from "../lib/access";
 import {
-  add, allWalkways, closestOnSegment, DEFAULT_SIZE, defaultNumbering, dockDefaults, defaultSlip, ensureLayouts, lid, mid, mul, newRow, rowExtent, rowSlots, rowSpan, slotWidth, areaBox, shapeDock, shapeDocks,
+  add, closestOnSegment, DEFAULT_SIZE, defaultNumbering, dockDefaults, defaultSlip, ensureLayouts, lid, mid, mul, newRow, rowExtent, rowSlots, rowSpan, slotWidth, areaBox, shapeDock, shapeDocks,
   slipLabel, sub, unionBox, walkGeom,
   type DockShape, type PlacedSlip, type Pt, type Rect, type WalkGeom,
 } from "../lib/layout";
@@ -180,7 +179,7 @@ const differs = (sl: Slip, d: SlipSize) => sl.length !== d.length || sl.width !=
 export default function LayoutEditor() {
   const { state } = useStore();
   const me = byId(state.staff, state.currentUserId);
-  if (!canOpen(me, "/settings/layout")) return <Navigate to="/marina/map" replace />;
+  if (!canOpen(me, EDIT_MAP)) return <Navigate to="/marina/map" replace />;
   return <Editor />;
 }
 
@@ -1070,7 +1069,7 @@ function Editor() {
   return (
     <div className="le">
       <header className="le-top">
-        <button className="le-back" onClick={() => (window.history.state?.idx > 0 ? nav(-1) : nav("/settings/layout"))} aria-label="Back"><ArrowLeft /><span className="hide-sm">Back</span></button>
+        <button className="le-back" onClick={() => (window.history.state?.idx > 0 ? nav(-1) : nav("/marina/map"))} aria-label="Back"><ArrowLeft /><span className="hide-sm">Back</span></button>
         <div className="le-title">
           <h1>Marina layout</h1>
           <span className={`le-chip ${stale ? "warn" : dirty ? "" : "live"}`} title={stale ? "Someone changed the layout after you started. Publishing will ask you to start again from theirs." : undefined}><span className="dot" />{stale ? "Layout changed elsewhere" : dirty ? "Draft, not published" : "Matches the map"}</span>
@@ -2047,97 +2046,6 @@ function Review({ plan, stale, overlaps, onBack, onPublish, onDiscard }: { plan:
         <button className="btn primary" disabled={blocked} onClick={onPublish}>Publish layout</button>
         <button className="btn" onClick={onBack}>Keep editing</button>
       </div>
-    </>
-  );
-}
-
-function MiniDock({ sh }: { sh: DockShape }) {
-  return (
-    <g>
-      {sh.walkways.map((f) => <line key={f.walkway.id} x1={f.p0.x} y1={f.p0.y} x2={f.p1.x} y2={f.p1.y} stroke="var(--le-dock)" strokeWidth={f.width} strokeLinecap="round" />)}
-      {sh.slips.map((p) => (
-        <g key={p.key} transform={`translate(${p.c.x} ${p.c.y}) rotate(${p.angle})`}>
-          <rect x={-p.L / 2} y={-p.W / 2} width={p.L} height={p.W} rx={2.4} fill="#fff" stroke="var(--le-tile-line)" strokeWidth={0.8} />
-        </g>
-      ))}
-    </g>
-  );
-}
-
-export function LayoutPreviewCard() {
-  const { state } = useStore();
-  const shapes = useMemo(() => {
-    const ready = ensureLayouts(state.docks, state.slips);
-    const ws = allWalkways(ready.docks);
-    return ready.docks.map((d) => shapeDock(d, d.layout!, ready.slips.filter((x) => x.dockId === d.id), ws, true));
-  }, [state.docks, state.slips]);
-  const b = unionBox([...shapes.map((x) => x.bbox), ...(state.settings.areas ?? []).map(areaBox)]);
-  const m = 16;
-  const vb = { x: b.x - m, y: b.y - m, w: b.w + m * 2, h: b.h + m * 2 };
-  return (
-    <Link to="/settings/layout/edit" className="card le-card" aria-label="Edit the marina layout">
-      <svg viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet" aria-hidden>
-        <rect x={vb.x - 4000} y={vb.y - 4000} width={vb.w + 8000} height={vb.h + 8000} fill="var(--le-water)" />
-        {(state.settings.areas ?? []).map((a) => (
-          <g key={a.id}><rect x={a.x} y={a.y} width={a.w} height={a.h} rx={4} fill={AREA_COLORS[a.color ?? "gray"].fill} stroke={AREA_COLORS[a.color ?? "gray"].line} strokeDasharray="5 3.5" /><AreaText a={a} max={13} /></g>
-        ))}
-        {shapes.map((sh) => (
-          <g key={sh.dock.id}>
-            <MiniDock sh={sh} />
-            <rect x={sh.badge.x - 8} y={sh.badge.y - 7} width={16} height={14} rx={4} fill="var(--ink)" />
-            <text className="le-lbl" x={sh.badge.x} y={sh.badge.y + 0.3} fontSize={8} fill="#fff">{sh.dock.id}</text>
-          </g>
-        ))}
-      </svg>
-      <div className="le-card-foot">
-        <div><b>Marina layout</b><span>{shapes.length} docks · {shapes.reduce((t, x) => t + x.slips.length, 0)} slips. Draw walkways, place and number slips, and set their sizes.</span></div>
-        <span className="btn primary"><PenLine />Edit layout</span>
-      </div>
-    </Link>
-  );
-}
-
-/** Settings › Marina Layout: the shape of the marina, one place to open the editor from */
-export function SettingsLayout() {
-  const { state } = useStore();
-  const nav = useNavigate();
-  const ready = useMemo(() => ensureLayouts(state.docks, state.slips), [state.docks, state.slips]);
-  if (!state.docks.length) {
-    return (
-      <>
-        <PageHead title="Marina Layout" sub="The shape of your marina: docks, walkways, where each slip sits, slip numbers and sizes. The Marina Map is drawn from it." />
-        <div className="card"><Empty icon={<Anchor />} text="Draw your docks to see them on the Marina Map." action={<button className="btn primary" onClick={() => nav("/settings/layout/edit?add=1")}><Plus />Draw your docks</button>} /></div>
-      </>
-    );
-  }
-  return (
-    <>
-      <PageHead title="Marina Layout" sub="The shape of your marina: docks, walkways, where each slip sits, slip numbers and sizes. The Marina Map is drawn from it." />
-      <LayoutPreviewCard />
-      <h3 className="settings-sub">Docks</h3>
-      <div className="table-wrap">
-        <div className="table-scroll">
-          <table style={{ minWidth: 560 }}>
-            <thead><tr><th>Dock</th><th>Slips</th><th className="hide-sm">Numbers</th><th>Default slip size</th><th /></tr></thead>
-            <tbody>
-              {ready.docks.map((d) => {
-                const own = state.slips.filter((x) => x.dockId === d.id).sort((a, b) => a.number - b.number);
-                const def = d.defaults;
-                return (
-                  <tr key={d.id} onClick={() => nav(`/settings/layout/edit?dock=${encodeURIComponent(d.id)}`)}>
-                    <td className="cell-main">{d.name}{d.layout?.locked && <Lock size={12} style={{ marginLeft: 6, verticalAlign: -1, color: "var(--ink-faint)" }} />}</td>
-                    <td>{own.length}</td>
-                    <td className="hide-sm">{own.length ? `${own[0].id} – ${own[own.length - 1].id}` : "—"}</td>
-                    <td>{def ? `${def.length} × ${def.beam} ft, ${def.depth} ft deep` : <span className="muted">Set in the editor</span>}</td>
-                    <td><ChevronRight size={15} color="var(--ink-faint)" /></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <p className="small muted" style={{ marginTop: 12 }}>Shore power, water, annual or guest use and slip status are set per slip in <Link to="/settings/docks">Docks &amp; Slips</Link>.</p>
     </>
   );
 }

@@ -812,7 +812,6 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
 /* ---------- FLOAT PLANS ---------- */
 .fp-row { cursor: pointer; transition: background .12s; }
 .fp-row:hover { background: #FAFAF8; }
-.fp-row.late { background: #FFF8F8; }
 .obs-count.neutral { background: var(--ink-faint); }
 .fp-row .icon-btn { width: 34px; height: 34px; }
 .fp-row .icon-btn svg { width: 15px; height: 15px; }

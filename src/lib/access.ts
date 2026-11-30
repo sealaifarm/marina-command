@@ -3,20 +3,26 @@ import type { Staff } from "../data/types";
 /*
  * What each person can open. Access is stored per user as a list of page paths.
  * Dashboard is always available. Settings is only for managers.
+ * "Edit map" opens the layout editor; managers grant it like any page.
  */
 
 export interface AccessPage { key: string; label: string }
 export interface AccessModule { key: string; label: string; pages: AccessPage[] }
+
+/** the layout editor's page; its own key so a manager can grant it */
+export const EDIT_MAP = "/marina/map/edit";
 
 export const ACCESS_MODULES: AccessModule[] = [
   {
     key: "marina", label: "Marina",
     pages: [
       { key: "/marina/map", label: "Marina Map" },
+      { key: EDIT_MAP, label: "Edit Map" },
       { key: "/marina/dock-walks", label: "Dock Walks" },
       { key: "/marina/float-plans", label: "Float Plans" },
       { key: "/marina/tasks", label: "Tasks" },
       { key: "/marina/review", label: "Review" },
+      { key: "/marina/docks", label: "Docks & Slips" },
     ],
   },
   {
@@ -26,6 +32,7 @@ export const ACCESS_MODULES: AccessModule[] = [
       { key: "/customers/boats", label: "Boats" },
       { key: "/customers/leads", label: "Leads" },
       { key: "/customers/contacts", label: "Contacts" },
+      { key: "/customers/member-page", label: "Member Page" },
     ],
   },
   {
@@ -41,7 +48,7 @@ export const ALL_PAGES = ACCESS_MODULES.flatMap((m) => m.pages.map((p) => p.key)
 
 export const ROLE_DEFAULTS: Record<Staff["role"], string[]> = {
   Manager: ALL_PAGES,
-  Office: ALL_PAGES,
+  Office: ALL_PAGES.filter((p) => p !== EDIT_MAP),
   Dockhand: [
     "/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/review",
     "/customers", "/customers/boats", "/customers/contacts",

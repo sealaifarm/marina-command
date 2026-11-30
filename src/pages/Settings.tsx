@@ -1,14 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Anchor, Check, Lock, Pencil, Plus, QrCode as QrCodeIcon, Sailboat, UserPlus } from "lucide-react";
+import { Check, Lock, Plus } from "lucide-react";
 import { useStore, uid } from "../data/store";
-import type { Boat, Customer, Power, Slip, Staff } from "../data/types";
-import { slipStatus, STATUS_META } from "../data/selectors";
-import { Avatar, Empty, Field, Modal, PageHead, Pill } from "../components/ui";
+import type { Staff } from "../data/types";
+import { Avatar, Field, Modal, PageHead, Pill } from "../components/ui";
 import { isCloud } from "../lib/supabase";
-import { customerPageUrl, QrPanel } from "../components/QrCode";
-import { EditModal } from "../components/EditModal";
-import { boatFields, customerFields } from "../components/details/Records";
 import { timeAgoLc } from "../lib/date";
 import { useMarinas } from "../components/CloudGate";
 import { cancelInvitation, listInvitations, resendInvitation, sendInvitation, type Invitation } from "../data/cloud";
@@ -30,7 +25,7 @@ export function SettingsMarina() {
   const dirty = JSON.stringify(v) !== JSON.stringify(pick());
   return (
     <>
-      <PageHead title="Marina" sub="Your marina's details." />
+      <PageHead title="Marina" />
       <div className="card card-pad settings-card">
         <div className="form-grid">
           <Field label="Marina name" span><input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
@@ -51,165 +46,25 @@ export function SettingsPreferences() {
   const dirty = JSON.stringify(v) !== JSON.stringify(pick());
   return (
     <>
-      <PageHead title="Preferences" sub="Defaults used across reservations and dock walks." />
+      <PageHead title="Preferences" />
       <div className="card card-pad settings-card">
         <div className="form-section">
           <h3>Reservations</h3>
           <div className="form-grid three">
             <Field label="Check-in time"><input type="time" value={v.checkInTime} onChange={(e) => setV({ ...v, checkInTime: e.target.value })} /></Field>
             <Field label="Check-out time"><input type="time" value={v.checkOutTime} onChange={(e) => setV({ ...v, checkOutTime: e.target.value })} /></Field>
-            <Field label="Guest rate" hint="Per foot, per night"><div className="unit"><input type="number" step="0.25" value={v.transientRate} onChange={(e) => setV({ ...v, transientRate: Number(e.target.value) })} /><span>$</span></div></Field>
+            <Field label="Guest rate per ft, per night"><div className="unit"><input type="number" step="0.25" value={v.transientRate} onChange={(e) => setV({ ...v, transientRate: Number(e.target.value) })} /><span>$</span></div></Field>
           </div>
         </div>
         <div className="form-section">
           <h3>Dock walks</h3>
           <div className="form-grid three">
-            <Field label="Walk each dock every" hint="Docks show as due after this"><div className="unit"><input type="number" min={1} value={v.walkReminderDays} onChange={(e) => setV({ ...v, walkReminderDays: Number(e.target.value) })} /><span>days</span></div></Field>
+            <Field label="Walk each dock every"><div className="unit"><input type="number" min={1} value={v.walkReminderDays} onChange={(e) => setV({ ...v, walkReminderDays: Number(e.target.value) })} /><span>days</span></div></Field>
           </div>
         </div>
         <SaveBar dirty={dirty} onReset={() => setV(pick())} onSave={() => { setSettings(v); toast("Preferences saved"); }} />
       </div>
     </>
-  );
-}
-
-export function SettingsDocks() {
-  const { state, update, log } = useStore();
-  const nav = useNavigate();
-  const [dock, setDock] = useState(state.docks[0]?.id ?? "A");
-  const [edit, setEdit] = useState<Slip | null>(null);
-  const shown = state.docks.some((d) => d.id === dock) ? dock : state.docks[0]?.id;
-  const slips = state.slips.filter((s) => s.dockId === shown).sort((a, b) => a.number - b.number);
-  const sub = <>How each slip is used: shore power, water, annual or guest, and its status. Docks, slip numbers and sizes are set in <Link to="/settings/layout">Marina Layout</Link>.</>;
-  if (!state.docks.length) {
-    return (
-      <>
-        <PageHead title="Docks & Slips" sub={sub} />
-        <div className="card"><Empty icon={<Anchor />} text="Your slips appear here once your docks are drawn." action={<button className="btn primary" onClick={() => nav("/settings/layout")}><Plus />Go to Marina Layout</button>} /></div>
-      </>
-    );
-  }
-  return (
-    <>
-      <PageHead title="Docks & Slips" sub={sub} />
-      <div className="filters">
-        <div className="seg">
-          {state.docks.map((x) => <button key={x.id} className={shown === x.id ? "on" : ""} onClick={() => setDock(x.id)}>{x.name}</button>)}
-        </div>
-      </div>
-      <div className="table-wrap">
-        <div className="table-scroll">
-          <table style={{ minWidth: 700 }}>
-            <thead><tr><th>Slip</th><th className="hide-sm">Size</th><th>Power</th><th className="hide-sm">Water</th><th>Use</th><th className="hide-sm">Status</th><th /></tr></thead>
-            <tbody>
-              {slips.map((s) => {
-                const m = STATUS_META[slipStatus(state, s)];
-                return (
-                  <tr key={s.id} onClick={() => setEdit(s)}>
-                    <td className="cell-main">{s.id}</td>
-                    <td className="hide-sm muted">{s.length} × {s.width} ft, {s.depth} ft deep</td>
-                    <td>{s.power.join(" / ")}</td>
-                    <td className="hide-sm">{s.water ? "Yes" : "No"}</td>
-                    <td>{s.type === "transient" ? "Guest" : "Annual"}</td>
-                    <td className="hide-sm"><span className="status-pill" style={{ background: m.soft, color: m.text }}>{m.label}</span></td>
-                    <td><Pencil size={15} color="var(--ink-faint)" /></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      {edit && (
-        <SlipEditor
-          slip={edit}
-          autoLabel={STATUS_META[slipStatus(state, { ...edit, maintenance: undefined, statusOverride: undefined })].label}
-          onClose={() => setEdit(null)}
-          onSave={(v) => {
-            update("slips", edit.id, v);
-            const before = edit.maintenance ? "Unavailable" : edit.statusOverride ?? "auto";
-            const after = v.maintenance ? "Unavailable" : v.statusOverride ?? "auto";
-            if (before !== after) log(after === "auto" ? `Slip ${edit.id} status back to automatic` : `Set slip ${edit.id} to ${after === "temp" ? "Temporarily available" : after === "occupied" ? "Occupied" : "Unavailable"}${v.maintenance && v.maintenance !== "Unavailable" ? `: ${v.maintenance}` : v.statusNote ? `: ${v.statusNote}` : ""}`, { slipId: edit.id });
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-type StatusChoice = "auto" | "temp" | "occupied" | "unavailable";
-type SlipPatch = Pick<Slip, "power" | "type" | "water" | "maintenance" | "statusOverride" | "statusNote" | "tempUntil">;
-
-/** A slip's use and services. Its place, name and size belong to the marina layout. */
-function SlipEditor({ slip, autoLabel, onClose, onSave }: { slip: Slip; autoLabel?: string; onClose: () => void; onSave: (v: SlipPatch) => void }) {
-  const [v, setV] = useState({ power: slip.power, type: slip.type, water: slip.water });
-  const startStatus: StatusChoice = slip.maintenance ? "unavailable" : slip.statusOverride === "occupied" ? "occupied" : slip.statusOverride === "temp" || slip.statusOverride === "vacant" ? "temp" : "auto";
-  const [status, setStatus] = useState<StatusChoice>(startStatus);
-  const [note, setNote] = useState(slip?.maintenance && slip.maintenance !== "Unavailable" ? slip.maintenance : slip?.statusNote ?? "");
-  const [until, setUntil] = useState(slip?.tempUntil ?? "");
-  const save = () => {
-    onSave({
-      ...v,
-      maintenance: status === "unavailable" ? note.trim() || "Unavailable" : undefined,
-      statusOverride: status === "temp" || status === "occupied" ? status : undefined,
-      statusNote: status === "temp" || status === "occupied" ? note.trim() || undefined : undefined,
-      tempUntil: status === "temp" && until ? until : undefined,
-    });
-    onClose();
-  };
-  const statusLabels: [StatusChoice, string][] = [["auto", "Automatic"], ["temp", "Temporarily available"], ["occupied", "Occupied"], ["unavailable", "Unavailable"]];
-  const togglePower = (p: Power) => setV({ ...v, power: v.power.includes(p) ? v.power.filter((x) => x !== p) : [...v.power, p].sort() as Power[] });
-  return (
-    <Modal title={`Slip ${slip.id}`} onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!v.power.length} onClick={save}>Save</button></>}>
-      {(
-        <div className="form-section">
-          <h3>Status</h3>
-          <div className="seg fill role-seg status-seg">
-            {statusLabels.map(([k, l]) => <button key={k} className={status === k ? "on" : ""} onClick={() => setStatus(k)}>{l}</button>)}
-          </div>
-          <div className="small muted" style={{ margin: "8px 0 0" }}>
-            {status === "auto" ? `Follows the boat in the slip, reservations and float plans. Right now: ${autoLabel}.`
-              : status === "unavailable" ? "Not offered for reservations until you change it back."
-              : status === "temp" ? "The usual boat is away. The slip can be booked, and staff see a reminder to use discretion."
-              : "Shown as taken and not offered for reservations."}
-          </div>
-          {status === "temp" && (
-            <div className="field" style={{ marginTop: 12 }}>
-              <label>Available until</label>
-              <input type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
-              <div className="hint">{until ? "Goes back to normal after this day." : "Leave empty to keep it until you change it."}</div>
-            </div>
-          )}
-          {status !== "auto" && (
-            <div className="field" style={{ marginTop: 12 }}>
-              <label>Note</label>
-              <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={status === "unavailable" ? "Pedestal repair" : status === "temp" ? "Owner away for the winter" : "Visiting boat, no reservation"} />
-            </div>
-          )}
-        </div>
-      )}
-      <div className="small muted" style={{ marginTop: 14 }}>
-        Takes boats up to {slip.length} ft long and {slip.width} ft beam, in {slip.depth} ft of water. <Link to={`/settings/layout/edit?slip=${encodeURIComponent(slip.id)}`}>Change the size in Marina Layout</Link>
-      </div>
-      <div className="form-grid" style={{ padding: "12px 0 18px" }}>
-        <Field label="Shore power">
-          <div className="choice-row">{(["30A", "50A", "100A"] as Power[]).map((p) => <button key={p} className={`pill ${v.power.includes(p) ? "active" : ""}`} onClick={() => togglePower(p)}>{p}</button>)}</div>
-        </Field>
-        <Field label="Use">
-          <div className="seg fill">
-            <button className={v.type === "annual" ? "on" : ""} onClick={() => setV({ ...v, type: "annual" })}>Annual</button>
-            <button className={v.type === "transient" ? "on" : ""} onClick={() => setV({ ...v, type: "transient" })}>Guest</button>
-          </div>
-        </Field>
-        <Field label="Water">
-          <div className="seg fill">
-            <button className={v.water ? "on" : ""} onClick={() => setV({ ...v, water: true })}>Yes</button>
-            <button className={!v.water ? "on" : ""} onClick={() => setV({ ...v, water: false })}>No</button>
-          </div>
-        </Field>
-      </div>
-    </Modal>
   );
 }
 
@@ -235,7 +90,7 @@ export function SettingsUsers() {
 
   return (
     <>
-      <PageHead title="Users & Access" sub="Who can use Marina Command and what they can open." actions={<button className="btn primary" onClick={() => setEdit("new")}><Plus />{isCloud ? "Invite someone" : "Add user"}</button>} />
+      <PageHead title="Users & Access" actions={<button className="btn primary" onClick={() => setEdit("new")}><Plus />{isCloud ? "Invite someone" : "Add user"}</button>} />
       <div className="table-wrap">
         <div className="table-scroll">
           <table style={{ minWidth: 680 }}>
@@ -342,11 +197,11 @@ function UserEditor({ user, isSelf, onClose, onSave, onToggleActive, invite }: {
       <div className="form-grid" style={{ paddingBottom: 22 }}>
         {error && <div className="alert red span-2" style={{ gridColumn: "1 / -1", marginBottom: 0 }}>{error}</div>}
         <Field label="Full name" span error={tried && !v.name.trim()}><input autoFocus={!lockDetails} readOnly={lockDetails} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
-        <Field label="Email" span={!!invite && !user} error={tried && !ok && !!v.name.trim()} hint={invite && !user ? "We'll email them a link to create their account and join." : undefined}>
+        <Field label="Email" span={!!invite && !user} error={tried && !ok && !!v.name.trim()}>
           <input type="email" readOnly={!!invite && !!user} value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />
         </Field>
         {!(invite && !user) && <Field label="Phone"><input type="tel" readOnly={lockDetails} value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} /></Field>}
-        <Field label="Role" span hint={isSelf ? "You can't change your own role. Ask another manager." : v.role === "Manager" ? "Managers can open Settings, invite people and change anyone's access. You can have more than one." : undefined}>
+        <Field label="Role" span hint={isSelf ? "You can't change your own role." : undefined}>
           <div className="seg fill role-seg">
             {(["Manager", "Office", "Dockhand", "Maintenance"] as Staff["role"][]).map((r) => (
               <button key={r} disabled={isSelf && r !== "Manager"} className={v.role === r ? "on" : ""} onClick={() => setV({ ...v, role: r, allowed: ROLE_DEFAULTS[r] })}>{r}</button>
@@ -390,81 +245,5 @@ function UserEditor({ user, isSelf, onClose, onSave, onToggleActive, invite }: {
         </div>
       </div>
     </Modal>
-  );
-}
-
-export function SettingsCustomerPage() {
-  const { state } = useStore();
-  if (!state.publicCode) {
-    return (
-      <>
-        <PageHead title="Member Page" sub="A QR code your members scan to report problems or file a float plan." />
-        <div className="card"><Empty icon={<QrCodeIcon />} text="The member page needs one more database update. Run supabase/migrations/0002_customer_page.sql in Supabase, then refresh." /></div>
-      </>
-    );
-  }
-  return (
-    <>
-      <PageHead title="Member Page" sub="A QR code your members scan to report problems or file a float plan. No app or login needed." />
-      <div className="card card-pad">
-        <QrPanel url={customerPageUrl(state.publicCode)} title={state.settings.name} subtitle="Need help or going out?" fileName={`${state.settings.name} QR code`} />
-        <div className="qr-what">
-          <div><b>Report a problem</b>Arrives in Marina → Review.</div>
-          <div><b>Going out on the water</b>Arrives in Marina → Float Plans.</div>
-        </div>
-      </div>
-      <p className="small muted" style={{ marginTop: 14 }}>Print it for the dock office, gates and restrooms. For a code that fills in a member's name, boat and slip for them, open the member and choose QR code.</p>
-    </>
-  );
-}
-
-export function SettingsMembers() {
-  const { state, add, log, open } = useStore();
-  const [adding, setAdding] = useState<"member" | "boat" | null>(null);
-  const members = [...state.customers].filter((c) => c.kind === "tenant").sort((a, b) => a.lastName.localeCompare(b.lastName));
-  return (
-    <>
-      <PageHead title="Members & Boats" sub="Add members and their boats. Everyone on the team can see them in Members and Boats." />
-      <div className="add-cards">
-        <button className="card add-card" onClick={() => setAdding("member")}>
-          <span className="lc-icon"><UserPlus /></span>
-          <span><b>Add a member</b><span className="small muted">Name, phone and email</span></span>
-        </button>
-        <button className="card add-card" onClick={() => setAdding("boat")} disabled={!members.length}>
-          <span className="lc-icon"><Sailboat /></span>
-          <span><b>Add a boat</b><span className="small muted">{members.length ? "Size, power and who owns it" : "Add a member first"}</span></span>
-        </button>
-      </div>
-      {adding === "member" && (
-        <EditModal
-          title="Add a member"
-          fields={customerFields}
-          initial={{ firstName: "", lastName: "", phone: "", email: "", city: "" }}
-          saveLabel="Add member"
-          onClose={() => setAdding(null)}
-          onSave={(v) => {
-            const c = { id: uid("c"), ...(v as object), kind: "tenant", since: new Date().toISOString().slice(0, 10), notes: "" } as Customer;
-            add("customers", c);
-            log(`Added member ${c.firstName} ${c.lastName}`, { customerId: c.id });
-            open({ type: "customer", id: c.id });
-          }}
-        />
-      )}
-      {adding === "boat" && (
-        <EditModal
-          title="Add a boat"
-          fields={[{ key: "ownerId", label: "Owner", type: "select", span: true, options: members.map((c) => ({ value: c.id, label: `${c.lastName}, ${c.firstName}` })) }, ...boatFields]}
-          initial={{ ownerId: members[0]?.id ?? "", name: "", make: "", type: "Power", year: new Date().getFullYear(), length: "", beam: "", draft: "", power: "30A", registration: "" }}
-          saveLabel="Add boat"
-          onClose={() => setAdding(null)}
-          onSave={(v) => {
-            const b = { id: uid("b"), ...(v as object), slipId: null, notes: "" } as Boat;
-            add("boats", b);
-            log(`Added boat ${b.name}`, { boatId: b.id, customerId: b.ownerId });
-            open({ type: "boat", id: b.id });
-          }}
-        />
-      )}
-    </>
   );
 }

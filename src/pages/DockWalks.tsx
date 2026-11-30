@@ -21,7 +21,7 @@ export function DockWalksPage() {
 
   return (
     <>
-      <PageHead title="Dock Walks" sub="Pick a dock and check each slip as you walk it." />
+      <PageHead title="Dock Walks" />
 
       {inProgress.map((w) => {
         const n = w.entries.filter((e) => e.occupancy).length;

@@ -63,10 +63,6 @@ export function evaluateSlip(state: State, slip: Slip, boat: BoatSpec, arrival: 
   const spareBeam = slip.width - boat.beam;
   score -= Math.max(0, spareLen) * 1.6;
   score -= Math.max(0, spareBeam - BEAM_CLEARANCE) * 0.8;
-  if (slip.type === "transient") {
-    score += 15;
-    highlights.unshift("Guest dock");
-  }
   if (spareLen >= 0 && spareLen <= 6) highlights.unshift("Snug fit");
   else if (spareLen > 6) highlights.unshift(`${round(spareLen)} ft extra length`);
   if (slip.depth - boat.draft > 0) highlights.push(`${round(slip.depth - boat.draft)} ft under keel`);

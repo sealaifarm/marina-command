@@ -6,7 +6,7 @@ import type { Reservation } from "../data/types";
 import { byId, slipStatus, resBoat } from "../data/selectors";
 import { reviewCount } from "./Review";
 import { addDays, fmtDate, fmtTime, timeAgo, today, relDayLc } from "../lib/date";
-import { canOpen } from "../lib/access";
+import { canOpen, EDIT_MAP } from "../lib/access";
 import { SlipPicker } from "../components/SlipPicker";
 
 export default function Dashboard() {
@@ -35,7 +35,7 @@ export default function Dashboard() {
 
   type Attn = { key: string; icon: JSX.Element; tone: "red" | "amber" | "blue"; title: string; sub: string; go: () => void };
   const attention: Attn[] = [
-    ...(can("/marina/float-plans") ? state.floatPlans.filter((f) => f.status === "Out" && new Date(f.returnBy).getTime() < Date.now()) : []).map((f) => ({ key: `fp${f.id}`, icon: <LifeBuoy />, tone: "red" as const, title: `${f.boatName} is not back yet`, sub: `${f.name} · ${f.phone || "no phone"}`, go: () => open({ type: "floatplan", id: f.id }) })),
+    ...(can("/marina/float-plans") ? state.floatPlans.filter((f) => f.status === "Out" && new Date(f.returnBy).getTime() < Date.now()) : []).map((f) => ({ key: `fp${f.id}`, icon: <LifeBuoy />, tone: "amber" as const, title: `${f.boatName} is not back yet`, sub: `${f.name} · ${f.phone || "no phone"}`, go: () => open({ type: "floatplan", id: f.id }) })),
     ...(can("/reservations") ? needSlip : []).map((r) => ({ key: `ns${r.id}`, icon: <MapPin />, tone: "amber" as const, title: `${resBoat(state, r)?.name} needs a slip`, sub: `Arriving ${relDayLc(r.arrival)}`, go: () => setAssigning(r) })),
     ...(can("/marina/tasks") ? overdueTasks : []).map((x) => ({ key: `ot${x.id}`, icon: <ClipboardList />, tone: "red" as const, title: x.title, sub: `Overdue since ${relDayLc(x.due!)}`, go: () => open({ type: "task", id: x.id }) })),
   ];
@@ -56,9 +56,8 @@ export default function Dashboard() {
         <div className="card welcome-card">
           <div>
             <h2>Welcome to {state.settings.name}</h2>
-            <p className="muted">Start by adding your docks and slips. Then invite your team from Users & Access.</p>
           </div>
-          {can("/settings/layout") && <button className="btn primary" onClick={() => nav("/settings/layout/edit?add=1")}><Plus />Draw your docks</button>}
+          {can(EDIT_MAP) && <button className="btn primary" onClick={() => nav(`${EDIT_MAP}?add=1`)}><Plus />Draw your docks</button>}
         </div>
       )}
       <div className="stat-strip">

@@ -39,7 +39,7 @@ export function TasksPage() {
 
   return (
     <>
-      <PageHead title="Tasks" sub="Work to be done around the marina." actions={<button className="btn primary" onClick={() => ui.newTask()}><Plus />New task</button>} />
+      <PageHead title="Tasks" actions={<button className="btn primary" onClick={() => ui.newTask()}><Plus />New task</button>} />
       <div className="filters">
         {labels.map(([k, l]) => (
           <button key={k} className={`pill ${f === k ? "active" : ""}`} onClick={() => setF(k)}>

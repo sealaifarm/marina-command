@@ -17,7 +17,7 @@ export default function FloatPlansPage() {
 
   return (
     <div className="obs-page">
-      <PageHead title="Float Plans" sub="Who is out on the water and when they're due back." actions={<button className="btn primary" onClick={() => setAdding(true)}><Plus />New float plan</button>} />
+      <PageHead title="Float Plans" actions={<button className="btn primary" onClick={() => setAdding(true)}><Plus />New float plan</button>} />
 
       <div className="seg obs-tabs">
         <button className={tab === "out" ? "on" : ""} onClick={() => setTab("out")}>
@@ -38,7 +38,7 @@ export default function FloatPlansPage() {
                 <div className="grow">
                   <div className="obs-title">{f.boatName} <span className="muted small" style={{ fontWeight: 500 }}>· {f.name} · {f.people} aboard</span></div>
                   <div className="small muted">{f.destination}</div>
-                  <div className={`small ${late ? "" : "faint"}`} style={late ? { color: "#B4302E", fontWeight: 600 } : undefined}>
+                  <div className={`small ${late ? "" : "faint"}`} style={late ? { color: "var(--ink)", fontWeight: 600 } : undefined}>
                     {f.status === "Out" ? `Back by ${fmtWhen(f.returnBy)}` : f.returnedAt ? `Back ${fmtWhen(f.returnedAt)}` : `Was due ${fmtWhen(f.returnBy)}`}
                   </div>
                 </div>

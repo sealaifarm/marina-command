@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
-import { Mail, Phone, Plus, Sailboat, Search, UserRound, Users } from "lucide-react";
+import { Mail, Phone, Plus, QrCode as QrCodeIcon, Sailboat, Search, UserRound, Users } from "lucide-react";
 import { useStore, uid } from "../data/store";
-import type { Boat, Contact, Lead, LeadStatus } from "../data/types";
+import type { Boat, Contact, Customer, Lead, LeadStatus } from "../data/types";
 import { byId, fullName } from "../data/selectors";
 import { relDay, today } from "../lib/date";
 import { Avatar, Empty, LeadPill, PageHead, Pill, SlipChip } from "../components/ui";
 import { EditModal } from "../components/EditModal";
-import { contactFields, leadFields } from "../components/details/Records";
+import { AddBoat, contactFields, customerFields, leadFields } from "../components/details/Records";
+import { customerPageUrl, QrPanel } from "../components/QrCode";
 
 function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return (
@@ -19,8 +20,9 @@ function SearchBox({ value, onChange, placeholder }: { value: string; onChange: 
 
 /* ================= CUSTOMERS ================= */
 export function CustomersPage() {
-  const { state, open } = useStore();
+  const { state, open, add, log } = useStore();
   const [q, setQ] = useState("");
+  const [adding, setAdding] = useState(false);
   const members = useMemo(() => state.customers.filter((c) => c.kind === "tenant"), [state.customers]);
   const rows = useMemo(() => {
     const s = q.toLowerCase().trim();
@@ -35,7 +37,7 @@ export function CustomersPage() {
 
   return (
     <>
-      <PageHead title="Members" sub={`${members.length} members`} />
+      <PageHead title="Members" sub={`${members.length} members`} actions={<button className="btn primary" onClick={() => setAdding(true)}><Plus />Add member</button>} />
       <div className="filters">
         <SearchBox value={q} onChange={setQ} placeholder="Name, phone, boat or slip" />
       </div>
@@ -59,15 +61,31 @@ export function CustomersPage() {
             </tbody>
           </table>
         </div>
-        {rows.length === 0 && <Empty icon={<Users />} text={members.length ? "No members match." : "No members yet. A manager can add them in Settings → Members & Boats."} />}
+        {rows.length === 0 && <Empty icon={<Users />} text={members.length ? "No members match." : "No members yet."} />}
       </div>
+      {adding && (
+        <EditModal
+          title="Add member"
+          fields={customerFields}
+          initial={{ firstName: "", lastName: "", phone: "", email: "", city: "" }}
+          saveLabel="Add member"
+          onClose={() => setAdding(false)}
+          onSave={(v) => {
+            const c = { id: uid("c"), ...(v as object), kind: "tenant", since: new Date().toISOString().slice(0, 10), notes: "" } as Customer;
+            add("customers", c);
+            log(`Added member ${c.firstName} ${c.lastName}`, { customerId: c.id });
+            open({ type: "customer", id: c.id });
+          }}
+        />
+      )}
     </>
   );
 }
 
 /* ================= BOATS ================= */
 export function BoatsPage() {
-  const { state, open } = useStore();
+  const { state, open, add, log } = useStore();
+  const [adding, setAdding] = useState(false);
   const [f, setF] = useState<"all" | "home" | "visiting" | "away">("all");
   const [q, setQ] = useState("");
   const visiting = new Map(state.reservations.filter((r) => r.status === "Checked in" && r.boatId).map((r) => [r.boatId, r.slipId]));
@@ -86,7 +104,7 @@ export function BoatsPage() {
 
   return (
     <>
-      <PageHead title="Boats" sub="Members' boats and where they are." />
+      <PageHead title="Boats" actions={<button className="btn primary" onClick={() => setAdding(true)} disabled={!memberIds.size}><Plus />Add boat</button>} />
       <div className="filters">
         {labels.map(([k, l]) => <button key={k} className={`pill ${f === k ? "active" : ""}`} onClick={() => setF(k)}>{l} <span className="count">{k === "all" ? memberBoats.length : memberBoats.filter((b) => cat(b) === k).length}</span></button>)}
         <span className="spacer" />
@@ -115,6 +133,24 @@ export function BoatsPage() {
         </div>
         {rows.length === 0 && <Empty icon={<Sailboat />} text="No boats match." />}
       </div>
+      {adding && <AddBoat onClose={() => setAdding(false)} onAdd={(b) => { add("boats", b); log(`Added boat ${b.name}`, { boatId: b.id, customerId: b.ownerId }); open({ type: "boat", id: b.id }); }} />}
+    </>
+  );
+}
+
+/* ================= MEMBER PAGE (QR) ================= */
+export function MemberPage() {
+  const { state } = useStore();
+  return (
+    <>
+      <PageHead title="Member Page" />
+      {state.publicCode ? (
+        <div className="card card-pad">
+          <QrPanel url={customerPageUrl(state.publicCode)} title={state.settings.name} subtitle="Need help or going out?" fileName={`${state.settings.name} QR code`} />
+        </div>
+      ) : (
+        <div className="card"><Empty icon={<QrCodeIcon />} text="The member page needs one more database update. Run supabase/migrations/0002_customer_page.sql in Supabase, then refresh." /></div>
+      )}
     </>
   );
 }
@@ -137,7 +173,7 @@ export function LeadsPage() {
 
   return (
     <>
-      <PageHead title="Leads" sub="People interested in a slip at the marina." actions={<button className="btn primary" onClick={() => setAdding(true)}><Plus />Add lead</button>} />
+      <PageHead title="Leads" actions={<button className="btn primary" onClick={() => setAdding(true)}><Plus />Add lead</button>} />
       <div className="stat-strip">
         <button className="stat dark" onClick={() => setF("all")}><div className="num">{state.leads.filter(isOpen).length}</div><div className="lbl">Open leads</div></button>
         <div className="stat red" style={{ cursor: "default" }}><div className="num">{overdue}</div><div className="lbl">Overdue follow-ups</div></div>
@@ -204,7 +240,7 @@ export function ContactsPage() {
   const rows = state.contacts.filter((c) => f === "all" || c.category === f).sort((a, b) => cats.indexOf(a.category) - cats.indexOf(b.category) || a.name.localeCompare(b.name));
   return (
     <>
-      <PageHead title="Contacts" sub="Vendors, service providers and emergency numbers." actions={<button className="btn primary" onClick={() => setAdding(true)}><Plus />Add contact</button>} />
+      <PageHead title="Contacts" actions={<button className="btn primary" onClick={() => setAdding(true)}><Plus />Add contact</button>} />
       <div className="filters">
         <button className={`pill ${f === "all" ? "active" : ""}`} onClick={() => setF("all")}>All <span className="count">{state.contacts.length}</span></button>
         {cats.map((c) => <button key={c} className={`pill ${f === c ? "active" : ""}`} onClick={() => setF(c)}>{c} <span className="count">{state.contacts.filter((x) => x.category === c).length}</span></button>)}

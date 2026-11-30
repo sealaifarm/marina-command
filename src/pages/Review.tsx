@@ -69,7 +69,7 @@ export default function ReviewPage() {
 
   return (
     <>
-      <PageHead title="Review" sub="Member requests and dock walk findings. Turn each one into a task, or mark it as no action needed."
+      <PageHead title="Review"
         actions={<button className="btn" onClick={() => setLogging(true)}><Plus />Log a member request</button>} />
       <div className="filters">
         {([["all", "All"], ["requests", "Member Requests"], ["findings", "Findings"]] as const).map(([k, l]) => (

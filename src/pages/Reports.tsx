@@ -63,7 +63,7 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHead title="Reports" sub={`How ${state.settings.name} is doing.`} />
+      <PageHead title="Reports" />
       <div className="stat-strip">
         <div className="stat dark" style={{ cursor: "default" }}><div className="num">{Math.round((occupied / Math.max(1, usable.length)) * 100)}%</div><div className="lbl">Occupied today</div><div className="hint">{occupied} of {usable.length} slips</div></div>
         <div className="stat" style={{ cursor: "default" }}><div className="num">{guestNights}</div><div className="lbl">Guest nights in {monthName}</div></div>

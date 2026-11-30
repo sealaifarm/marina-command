@@ -1,6 +1,6 @@
 # Marina Command — Project Overview
 
-_Last updated: November 29, 2026_
+_Last updated: November 30, 2026_
 
 Marina Command is a web app for running a marina. Staff use it to see the docks, walk them, assign slips, check boats in and out, track work and manage customers. Simplicity is the guiding principle: someone with very little technical experience should understand every screen at a glance.
 
@@ -100,11 +100,11 @@ There is a sidebar with an icon and name for each module. Clicking a module expa
 | Module | Pages (route) |
 |---|---|
 | **Dashboard** | `/` |
-| **Marina** | Marina Map `/marina/map`, Dock Walks `/marina/dock-walks` (and `/marina/dock-walks/:walkId`), Review `/marina/review`, Float Plans `/marina/float-plans`, Tasks `/marina/tasks` |
-| **Members** | Members `/customers` (slip holders only), Boats `/customers/boats` (member boats only), Leads `/customers/leads`, Contacts `/customers/contacts` |
+| **Marina** | Marina Map `/marina/map`, Dock Walks `/marina/dock-walks` (and `/marina/dock-walks/:walkId`), Review `/marina/review`, Float Plans `/marina/float-plans`, Tasks `/marina/tasks`, Docks & Slips `/marina/docks`. The layout editor is full screen at `/marina/map/edit` (the "Edit Map" permission) |
+| **Members** | Members `/customers` (slip holders only), Boats `/customers/boats` (member boats only), Leads `/customers/leads`, Contacts `/customers/contacts`, Member Page `/customers/member-page` |
 | **Reservations** | `/reservations` (one page; old Arrivals, Departures and Availability links redirect) |
 | **Reports** | `/reports` |
-| **Settings** (managers) | Marina `/settings`, Docks & Slips `/settings/docks`, Members & Boats `/settings/members`, Users & Access `/settings/users`, Member Page `/settings/customer-page`, Preferences `/settings/preferences` |
+| **Settings** (managers) | Marina `/settings`, Users & Access `/settings/users`, Preferences `/settings/preferences`. Old links (`/settings/layout`, `/settings/docks`, `/settings/members`, `/settings/customer-page`) redirect |
 
 **Top bar:**
 - **Global search:** finds slips, boats, customers and reservation codes. You can use the keyboard to move through results.
@@ -115,12 +115,12 @@ There is a sidebar with an icon and name for each module. Clicking a module expa
 
 ## 5. Features by module
 
-_Naming: the people the marina serves are called **Members** in the app (the Customers module is labelled Members). Adding members and boats is manager-only, in Settings → Members & Boats. Only slip holders (permanent members) are member records. The New reservation form takes the visitor's and boat's details directly and stores them on the reservation itself (`Reservation.guest`, `Reservation.boatInfo`); it links to an existing member only when the email or phone matches a slip holder, and to their boat when the name matches. Visiting guests never become member or boat records._
+_Naming: the people the marina serves are called **Members** in the app (the Customers module is labelled Members). Members are added with **Add member** on the Members page; boats with **Add boat** on the Boats page or in a member's card. Only slip holders (permanent members) are member records. The New reservation form takes the visitor's and boat's details directly and stores them on the reservation itself (`Reservation.guest`, `Reservation.boatInfo`); it links to an existing member only when the email or phone matches a slip holder, and to their boat when the name matches. Visiting guests never become member or boat records._
 
 **Latest changes (Nov 29):**
 - **Review** (`src/pages/Review.tsx`, Marina → Review) replaces Member Reports and the Findings list. One list with pills **All, Member Requests, Findings**. Every item has **Create task** (pre-filled, linked back) or **No action needed** (undo from the toast). "Show handled" reveals handled items with their task status or Restore. "Customer reports" are now called **member requests** everywhere.
 - **Confirm before check in and check out.** Check in asks "Check in X? They'll be checked in to slip Y." (or "Check in early?" before the arrival date). Check out asks "Check out X?", explaining an early check-out when the stay isn't over.
-- **Temporarily available** is a fourth slip status (amber/yellow). It is automatic when the slip's own boat is out on a float plan (until its back-by date), and managers can set it in Settings → Docks & Slips with an optional "Available until" date (empty = until changed). The map legend filters are Available, Occupied, Temporarily available and Unavailable (the Needs attention filter was removed). The slip chooser in New reservation lists these slips with a small amber "Temporarily available until …" marker so staff use discretion.
+- **Temporarily available** is a fourth slip status (amber/yellow). It is automatic when the slip's own boat is out on a float plan (until its back-by date), and staff with Docks & Slips access can set it in Marina → Docks & Slips with an optional "Available until" date (empty = until changed). The map legend filters are Available, Occupied, Temporarily available and Unavailable (the Needs attention filter was removed). The slip chooser in New reservation lists these slips with a small amber "Temporarily available until …" marker so staff use discretion.
 - **Dock walks:** the Empty button is now neutral gray (Boat here stays blue), and after each tap the next slip scrolls fully into view just below the sticky header.
 
 ### 5.1 Dashboard
@@ -145,7 +145,7 @@ _Naming: the people the marina serves are called **Members** in the app (the Cus
 
 **Markers:**
 - A slip **needs attention** when it has **open tasks** (any task not marked Done). The legend filter "Needs attention" shows those slips, and the slip panel lists the tasks. There is no marker on the tile itself.
-- **Manual status:** managers can set a slip to Automatic, Available, Occupied or Unavailable (with an optional note) in Settings → Docks & Slips. A manual status overrides boats and reservations, and also changes whether the slip is offered for bookings. The slip panel shows it, with an Undo button.
+- **Manual status:** staff with Docks & Slips access can set a slip to Automatic, Temporarily available, Occupied or Unavailable (with an optional note) in Marina → Docks & Slips. A manual status overrides boats and reservations, and also changes whether the slip is offered for bookings. The slip panel shows it, with an Undo button.
 - A dark ring shows the selected slip.
 
 **Interaction:**
@@ -218,7 +218,7 @@ A minimal list of what staff noticed on dock walks: a flagged issue, a different
 - **Public, no login:** `/m/<marina code>`, built for phones with very large buttons. It has two choices:
   - **Report a problem** → Marina → Member Reports.
   - **Going out on the water** (float plan) → Marina → Float Plans.
-- **Marina QR code:** Settings → Member Page (managers). Download PNG, print a sign, copy or open the link.
+- **Marina QR code:** Members → Member Page. Download PNG, print a sign, copy or open the link.
 - **Personal QR code:** customer drawer → **QR code**. The link adds a secret `?c=` token, so the page greets the person by name and fills in their boat, slip and phone. If they have a float plan out, an **"I'm back with <boat>"** button appears.
 - **Security:** customers never get database access. `/api/public` checks the marina code (and the personal token), validates and limits every field, and can only add a report or float plan, or mark that customer's own plan as back. A hidden honeypot field filters bots. Personal tokens are random, 32 hex characters.
 - **Database:** `supabase/migrations/0002_customer_page.sql` adds `marinas.public_code` and the `floatPlans` record type.
@@ -319,11 +319,8 @@ _Simplified (Nov 29): a single table with filters **Upcoming, Staying now, Needs
 
 ### 5.9 Settings
 - **Marina:** name, address, office phone and email (save or undo).
-- **Marina Layout** (`/settings/layout`): a preview of the map, an **Edit layout** button, and a table of docks (slips, number range, default slip size). Each row opens the editor on that dock (section 5.10).
-- **Docks & Slips:** the operational side, with no overlap with the layout.
-  - A tab per dock and a table of slips: size (read-only), power, water, use, live status.
-  - Edit a slip: power (30A, 50A, 100A, multi-select), use (annual or guest), water, manual status. Its size is shown with a link that opens the layout editor on that slip.
-  - Adding, removing, placing, naming and sizing slips happens in the layout editor.
+- **Docks & Slips** moved to Marina → Docks & Slips (`/marina/docks`, its own page permission): a tab per dock and a table of slips (length, beam, depth, power, live status). Editing a slip changes its status, max length, max beam, water depth, shore power and notes. Use (annual/guest) and water were removed from the app; every slip is treated as annual.
+- **Marina layout** has no Settings page any more; the editor opens from **Edit Map** on the Marina Map.
 - **Users & Access** (managers only):
   - Staff list: name, email, role, what they can open, active status.
   - Add, edit, deactivate and reactivate (you can't deactivate yourself).
@@ -331,7 +328,7 @@ _Simplified (Nov 29): a single table with filters **Upcoming, Staying now, Needs
 - **Preferences:** check-in time, check-out time, guest rate ($ per ft per night), and the dock-walk interval in days (docks show as "Due" after it).
 
 ### 5.10 Marina Layout editor (`src/pages/LayoutEditor.tsx`, `src/lib/layout.ts`, `src/lib/layoutPublish.ts`)
-Full screen at `/settings/layout/edit` (managers only; the old `/settings/docks/layout` link redirects). Opened from Settings → Marina Layout, the map's **Edit layout** button, and **Draw your docks** on a new marina. It covers only the physical layout; statuses, notes and bookings stay in their usual places.
+Full screen at `/marina/map/edit`, for people with the **Edit Map** permission (managers always; others when a manager turns it on in Users & Access). Old `/settings/layout…` links redirect. Opened from the map's **Edit Map** button and **Draw your docks** on a new marina. It covers only the physical layout; statuses, notes and bookings stay in their usual places.
 - **Walkways are free pieces.** Each is a straight segment with two ends and a width. Docks are groups of walkways, so any layout (straight, L, T, U, finger docks, irregular) can be built.
   - **Draw a walkway** (pen tool or W): drag on the water. Starting or ending on another walkway joins it and puts the new walkway in that dock; drawing on open water starts a new dock.
   - **One click selects what you click:** a walkway, a slip, a label, or the whole dock by clicking its letter. Dragging a walkway moves it (pieces branching off follow); with the dock selected, dragging moves the whole dock and the round handle turns it (15° steps), and dragging the letter places the letter. Drag either end of a walkway to stretch and turn it. **+** past every free end continues it: turn left, straight, turn right or T-head (also in the panel, for end 1 or 2).
