@@ -3,7 +3,7 @@ import { Check, Lock, Plus } from "lucide-react";
 import { useStore, uid } from "../data/store";
 import type { Staff } from "../data/types";
 import { Avatar, Confirm, Field, Modal, PageHead, Pill } from "../components/ui";
-import { hasDemo } from "../data/demo";
+import { hasDemo, isEmptyMarina } from "../data/demo";
 import { isCloud } from "../lib/supabase";
 import { timeAgoLc } from "../lib/date";
 import { useMarinas } from "../components/CloudGate";
@@ -41,21 +41,25 @@ export function SettingsMarina() {
   );
 }
 
-/** The Golden Tide sample marina: take it out, or (on this device only) start over with it. */
+/**
+ * The Golden Tide sample marina. Add it to this marina (beside any docks already here), remove it, or on this device start over with it.
+ */
 function SampleData() {
-  const { state, resetData, removeSampleData, toast } = useStore();
-  const [ask, setAsk] = useState<"remove" | "load" | null>(null);
+  const { state, resetData, removeSampleData, addSampleData, toast } = useStore();
+  const [ask, setAsk] = useState<"remove" | "load" | "add" | null>(null);
   const present = hasDemo(state);
-  if (!present && isCloud) return null;
+  const canAdd = !present;
+  const empty = isEmptyMarina(state);
   return (
     <div className="card card-pad settings-card" style={{ marginTop: 16 }}>
       <div className="form-section" style={{ marginBottom: 0 }}>
         <h3>Sample data</h3>
         <p style={{ margin: "0 0 14px", color: "var(--ink-muted)", lineHeight: 1.6 }}>
-          {present ? "The sample marina's docks, members, boats, reservations and other records are in the app." : "The sample marina isn't in the app."}
+          {present ? "The sample marina's docks, members, boats, reservations and other records are in the app." : "Add sample docks, members, boats and reservations to try every page. You can remove it all later."}
         </p>
         <div className="row" style={{ gap: 8 }}>
           {present && <button className="btn danger" onClick={() => setAsk("remove")}>Remove sample data</button>}
+          {canAdd && <button className="btn primary" onClick={() => setAsk("add")}>Add sample data</button>}
           {!isCloud && <button className="btn" onClick={() => setAsk("load")}>Start over with sample data</button>}
         </div>
       </div>
@@ -68,6 +72,11 @@ function SampleData() {
         <Confirm title="Start over with sample data?" danger confirmLabel="Start over" onClose={() => setAsk(null)}
           text="Everything in the app on this device is replaced with the sample marina."
           onConfirm={() => { resetData(); toast("Sample marina loaded"); }} />
+      )}
+      {ask === "add" && (
+        <Confirm title="Add sample data?" confirmLabel="Add sample data" onClose={() => setAsk(null)}
+          text={`Adds 3 docks with 60 slips, 38 members with their boats, guest reservations, tasks, dock walks, float plans, leads and contacts to this marina.${empty ? "" : " Your own records stay, and the sample docks go next to yours."}${isCloud ? " Everyone on your team will see them." : ""}`}
+          onConfirm={() => { addSampleData(); toast("Sample data added"); }} />
       )}
     </div>
   );

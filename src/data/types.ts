@@ -8,6 +8,8 @@ export interface Dock {
   layout?: DockLayout;
   /** sizes a new slip on this dock starts with; each slip keeps its own size once set */
   defaults?: SlipSize;
+  /** part of the sample marina (removed with Settings > Remove sample data) */
+  sample?: boolean;
 }
 
 /** a slip's size: the longest and widest boat it takes, and the water depth at low tide (ft) */

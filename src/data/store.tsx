@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ActivityItem, DockWalk, EntityRef, IssueKind, Reservation, State, Task, WalkEntry } from "./types";
 import { buildSeed } from "./seed";
-import { removeDemo } from "./demo";
+import { addDemo, removeDemo } from "./demo";
 import { nowISO, today } from "../lib/date";
 import { byId, resBoat, residentBoat, sortPlaces } from "./selectors";
 import { applyPlan, type PublishPlan } from "../lib/layoutPublish";
@@ -55,6 +55,8 @@ interface Ctx {
   resetData: () => void;
   /** take out the Golden Tide sample marina, keeping anything added by hand */
   removeSampleData: () => void;
+  /** add the sample marina next to what is already here (an empty live marina) */
+  addSampleData: () => void;
   /** replace the docks and slips with a published layout, moving every reference to renamed slips */
   publishLayout: (plan: PublishPlan) => void;
   // UI
@@ -292,6 +294,7 @@ export function StoreProvider({ children, initial, marinaId }: { children: React
 
   const resetData = useCallback(() => setState(buildSeed()), []);
   const removeSampleData = useCallback(() => setState((s) => removeDemo(s)), []);
+  const addSampleData = useCallback(() => setState((s) => addDemo(s)), []);
 
   const publishLayout = useCallback((plan: PublishPlan) => {
     setState((s) => applyPlan(s, plan));
@@ -311,10 +314,10 @@ export function StoreProvider({ children, initial, marinaId }: { children: React
   const value = useMemo<Ctx>(
     () => ({
       state, add, update, remove, setSettings, log, checkIn, checkOut, assignSlip, createTask,
-      startWalk, updateWalkEntry, completeWalk, discardWalk, resetData, removeSampleData, publishLayout,
+      startWalk, updateWalkEntry, completeWalk, discardWalk, resetData, removeSampleData, addSampleData, publishLayout,
       drawer, open, push, back, closeDrawer, toasts, toast, dismissToast,
     }),
-    [state, add, update, remove, setSettings, log, checkIn, checkOut, assignSlip, createTask, startWalk, updateWalkEntry, completeWalk, discardWalk, resetData, removeSampleData, publishLayout, drawer, open, push, back, closeDrawer, toasts, toast, dismissToast],
+    [state, add, update, remove, setSettings, log, checkIn, checkOut, assignSlip, createTask, startWalk, updateWalkEntry, completeWalk, discardWalk, resetData, removeSampleData, addSampleData, publishLayout, drawer, open, push, back, closeDrawer, toasts, toast, dismissToast],
   );
 
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;

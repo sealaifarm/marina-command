@@ -6,7 +6,8 @@
  * - in code: delete this file and make `buildSeed()` in seed.ts return `emptyState()`
  *
  * How it is tagged: every record id starts with "demo-", except docks and slips, whose ids are the
- * names people see ("A", "A-07"). Those are listed in DEMO_DOCK_IDS and removed with their slips.
+ * names people see ("A", "A-07"). Sample docks carry `sample: true` and are removed with their slips.
+ * Added to a marina that already has docks, the sample takes the next free dock letters and sits beside them.
  * Map text boxes have "demo-" ids too. Staff are left alone (the app needs a signed-in user).
  *
  * Layout: shore at the bottom of the map, open water and the fuel dock at the top. Three identical T-shaped docks
@@ -19,7 +20,7 @@ import type {
   Reservation, Slip, SlipRow, SlipSize, Staff, State, Task, WalkEntry, Walkway,
 } from "./types";
 import { addDays, isoAt, today } from "../lib/date";
-import { defaultNumbering, shapeDock } from "../lib/layout";
+import { defaultNumbering, shapeDock, shapeMarina } from "../lib/layout";
 
 export const DEMO_PREFIX = "demo-";
 export const DEMO_DOCK_IDS = ["A", "B", "C"];
@@ -55,7 +56,7 @@ function tDock(id: string): Dock {
     id: `${id}-head-out`, walkwayId: head.id, side: "left", startGap: 4, endGap: 4, slipWidth: 20, slipLength: HEAD_SLIP.length, fill: false, count: 2, align: "center", sideTie: "starboard",
   };
   const layout: DockLayout = { version: 2, walkways: [stem, head], rows: [stemRow("left"), stemRow("right"), headRow], numbering: defaultNumbering(id), shape: "T-shape" };
-  return { id, name: `Dock ${id}`, description: "Slips up to 42 ft. T-head for boats up to 60 ft.", layout, defaults: SLIP };
+  return { id, name: `Dock ${id}`, description: "Slips up to 42 ft. T-head for boats up to 60 ft.", layout, defaults: SLIP, sample: true };
 }
 
 function makeSlips(docks: Dock[]): Slip[] {
@@ -401,8 +402,10 @@ export function hasDemo(s: State): boolean {
  * Records added by hand stay; any of their links to a removed slip, member or boat are cleared.
  */
 export function removeDemo(s: State): State {
-  const docks = s.docks.filter((d) => !DEMO_DOCK_IDS.includes(d.id));
-  const slips = s.slips.filter((x) => !DEMO_DOCK_IDS.includes(x.dockId));
+  const sampleDock = (d: Dock) => d.sample || (!s.docks.some((x) => x.sample) && DEMO_DOCK_IDS.includes(d.id) && hasDemo(s));
+  const gone = new Set(s.docks.filter(sampleDock).map((d) => d.id));
+  const docks = s.docks.filter((d) => !gone.has(d.id));
+  const slips = s.slips.filter((x) => !gone.has(x.dockId));
   const slipIds = new Set(slips.map((x) => x.id));
   const keep = <T extends { id: string }>(list: T[]) => list.filter((x) => !isDemo(x));
   const customers = keep(s.customers);
@@ -425,5 +428,71 @@ export function removeDemo(s: State): State {
     contacts: keep(s.contacts),
     activity: keep(s.activity),
     floatPlans: keep(s.floatPlans ?? []).map((f) => ({ ...f, slipId: slipOk(f.slipId), boatId: f.boatId && boatIds.has(f.boatId) ? f.boatId : null, customerId: f.customerId && custIds.has(f.customerId) ? f.customerId : null })),
+  };
+}
+
+/**
+ * The sample, moved out of the way of a marina's own docks: it takes the next free dock letters
+ * (slips, records and notes follow) and sits to the right of the docks already on the map.
+ */
+function fitDemo(s: State, d: State): State {
+  if (!s.docks.length) return d;
+  const used = new Set(s.docks.map((x) => x.id));
+  const free = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").filter((l) => !used.has(l));
+  const map: Record<string, string> = Object.fromEntries(DEMO_DOCK_IDS.map((l, i) => [l, free[i] ?? `${l}${i + 2}`]));
+  let j = JSON.stringify({ ...d, docks: [] });
+  j = j.replace(/\b([ABC])-(\d{2}|stem|head)/g, (_m, l: string, r: string) => `${map[l]}-${r}`);
+  j = j.replace(/"dockId":"([ABC])"/g, (_m, l: string) => `"dockId":"${map[l]}"`);
+  j = j.replace(/\bDock ([ABC])\b/g, (_m, l: string) => `Dock ${map[l]}`);
+  const out = JSON.parse(j) as State;
+  // to the right of everything already on the map
+  const box = shapeMarina(s.docks, s.slips, s.settings.areas).bbox;
+  const dx = Math.ceil(box.x + box.w + 80 - (DOCK_X.A - 70));
+  out.docks = d.docks.map((x) => {
+    const id = map[x.id];
+    const L = x.layout!;
+    return {
+      ...x, id, name: `Dock ${id}`,
+      layout: {
+        ...L,
+        numbering: { ...L.numbering, prefix: id },
+        walkways: L.walkways.map((w) => ({ ...w, id: w.id.replace(/^[ABC]/, id), x1: w.x1 + dx, x2: w.x2 + dx })),
+        rows: L.rows.map((r) => ({ ...r, id: r.id.replace(/^[ABC]/, id), walkwayId: r.walkwayId.replace(/^[ABC]/, id) })),
+      },
+    };
+  });
+  out.settings = { ...out.settings, areas: (d.settings.areas ?? []).map((a) => ({ ...a, x: a.x + dx })) };
+  return out;
+}
+
+/** true when the marina has nothing in it yet, so the sample can go in without clashing with real records */
+export function isEmptyMarina(s: State): boolean {
+  return !s.docks.length && !s.slips.length && !s.customers.length && !s.boats.length && !s.reservations.length;
+}
+
+/**
+ * The sample marina added to this marina's data (for a live marina, where staff and settings are real).
+ * The marina's own name, details, staff and signed-in user stay; sample work done by the sample staff is
+ * credited to the signed-in user.
+ */
+export function addDemo(s: State): State {
+  const d = fitDemo(s, buildDemo());
+  const me = s.currentUserId;
+  const who = (id: string | null) => (id ? me : null);
+  return {
+    ...s,
+    settings: { ...s.settings, areas: [...(s.settings.areas ?? []), ...(d.settings.areas ?? [])] },
+    docks: [...s.docks, ...d.docks],
+    slips: [...s.slips, ...d.slips],
+    customers: [...s.customers, ...d.customers],
+    boats: [...s.boats, ...d.boats],
+    reservations: [...s.reservations, ...d.reservations],
+    tasks: [...s.tasks, ...d.tasks.map((t) => ({ ...t, assigneeId: who(t.assigneeId) }))],
+    reports: [...s.reports, ...d.reports],
+    walks: [...s.walks, ...d.walks.map((w) => ({ ...w, staffId: me }))],
+    leads: [...s.leads, ...d.leads.map((l) => ({ ...l, ownerId: who(l.ownerId) }))],
+    contacts: [...s.contacts, ...d.contacts],
+    activity: [...d.activity.map((a) => ({ ...a, staffId: who(a.staffId) })), ...s.activity],
+    floatPlans: [...(s.floatPlans ?? []), ...d.floatPlans],
   };
 }
