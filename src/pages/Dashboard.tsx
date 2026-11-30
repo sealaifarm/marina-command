@@ -5,11 +5,10 @@ import { useStore } from "../data/store";
 import type { Reservation } from "../data/types";
 import { byId, fullName, slipStatus, resBoat, resGuest } from "../data/selectors";
 import { reviewCount } from "./Review";
-import { addDays, fmtDate, fmtTime, timeAgo, today, relDayLc } from "../lib/date";
+import { addDays, fmtDate, timeAgo, today, relDayLc } from "../lib/date";
 import { canOpen, EDIT_MAP } from "../lib/access";
 import { SlipPicker } from "../components/SlipPicker";
-import { Pill, SlipChip } from "../components/ui";
-import { AssignSlipButton, CheckInButton, CheckOutButton } from "./Reservations";
+import { SlipChip } from "../components/ui";
 
 export default function Dashboard() {
   const { state, open, assignSlip, toast } = useStore();
@@ -134,7 +133,7 @@ function TodayBoats() {
   const t = today();
   const arriving = state.reservations
     .filter((r) => r.arrival === t && (r.status === "Confirmed" || r.status === "Pending" || r.status === "Checked in"))
-    .sort((a, b) => (a.status === "Checked in" ? 1 : 0) - (b.status === "Checked in" ? 1 : 0) || (a.eta || "99").localeCompare(b.eta || "99"));
+    .sort((a, b) => (a.status === "Checked in" ? 1 : 0) - (b.status === "Checked in" ? 1 : 0));
   const leaving = state.reservations
     .filter((r) => (r.status === "Checked in" && r.departure <= t) || (r.status === "Checked out" && r.departure === t))
     .sort((a, b) => (a.status === "Checked out" ? 1 : 0) - (b.status === "Checked out" ? 1 : 0) || a.departure.localeCompare(b.departure));
@@ -143,19 +142,14 @@ function TodayBoats() {
     const b = resBoat(state, r);
     const g = resGuest(state, r);
     const done = kind === "in" ? r.status === "Checked in" : r.status === "Checked out";
-    const late = kind === "out" && !done && r.departure < t;
     return (
       <div key={r.id} className={`list-row today-row ${done ? "done" : ""}`} onClick={() => open({ type: "reservation", id: r.id })}>
-        <div className="time">{kind === "in" ? (r.eta ? fmtTime(r.eta) : "—") : fmtTime(state.settings.checkOutTime)}</div>
         <div className="grow">
-          <div className="strong small">{b?.name ?? "Boat"}{b ? <span className="muted"> · {b.length} ft</span> : null}</div>
-          <div className="small muted">{g && <span className="nowrap">{fullName(g)}</span>}{g?.phone && <span className="nowrap"> · {g.phone}</span>}{late && <span className="nowrap"> · was due {relDayLc(r.departure)}</span>}</div>
+          <div className="strong small">{b?.name ?? "Boat"}</div>
+          {g && <div className="small muted">{fullName(g)}</div>}
         </div>
-        <div className="today-act" onClick={(e) => e.stopPropagation()}>
-          {r.slipId ? <SlipChip slipId={r.slipId} /> : kind === "in" && !done ? <AssignSlipButton r={r} small /> : null}
-          {done ? <Pill cls={kind === "in" ? "sp-blue" : "sp-gray"}>{kind === "in" ? "Checked in" : "Checked out"}</Pill>
-            : kind === "in" ? <CheckInButton r={r} small /> : <CheckOutButton r={r} small />}
-        </div>
+        {b && <span className="small muted nowrap">{b.length} ft</span>}
+        <SlipChip slipId={r.slipId} />
       </div>
     );
   };

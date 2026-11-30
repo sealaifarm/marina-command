@@ -1107,12 +1107,7 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
 
 /* Dashboard: today's arrivals and departures */
 .today-grid { margin-bottom: 18px; }
-.today-row .today-act { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-.today-row.done .strong { color: var(--ink-muted); }
-@media (max-width: 560px) {
-  .today-row { flex-wrap: wrap; }
-  .today-row .today-act { width: 100%; padding-left: 80px; }
-}
+.today-row.done { opacity: .55; }
 
 /* Member Page: one member's QR code */
 .member-qr-results { margin-top: 10px; display: flex; flex-direction: column; max-width: 420px; }
