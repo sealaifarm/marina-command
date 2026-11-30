@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Check, LifeBuoy, Phone, Plus } from "lucide-react";
+import { CopyLink } from "../components/details/common";
 import { useStore } from "../data/store";
 import { nowISO } from "../lib/date";
 import { Empty, PageHead, SlipChip } from "../components/ui";
@@ -44,7 +45,7 @@ export default function FloatPlansPage() {
                 </div>
                 <div className="obs-act" onClick={(e) => e.stopPropagation()}>
                   <FloatPlanStatus f={f} />
-                  {f.status === "Out" && f.phone && <a className="icon-btn" href={`tel:${f.phone.replace(/[^\d+]/g, "")}`} aria-label={`Call ${f.name}`}><Phone /></a>}
+                  {f.status === "Out" && f.phone && <CopyLink className="icon-btn" href={`tel:${f.phone.replace(/[^\d+]/g, "")}`} copy={f.phone} what="Number" icon={<Phone />} ariaLabel={`Call ${f.name}`} />}
                   {f.status === "Out" && (
                     <button className="btn sm primary" onClick={() => { update("floatPlans", f.id, { status: "Returned", returnedAt: nowISO() }); log(`${f.boatName} is back`, { slipId: f.slipId, boatId: f.boatId, customerId: f.customerId }); toast(`${f.boatName} marked as back`); }}><Check />Back</button>
                   )}

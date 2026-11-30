@@ -316,6 +316,7 @@ tbody td { padding: 16px 22px; vertical-align: middle; font-size: 13.5px; }
 
 .contact-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .contact-row a { flex: 1; min-width: 120px; }
+.btn.copied, .icon-btn.copied { color: #158F6C; border-color: #158F6C; }
 
 .timeline { display: flex; flex-direction: column; }
 .tl-item { display: flex; gap: 12px; position: relative; padding-bottom: 14px; }

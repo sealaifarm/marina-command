@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Mail, Phone, Plus, QrCode as QrCodeIcon, Sailboat, Search, UserRound, Users } from "lucide-react";
+import { CopyLink } from "../components/details/common";
 import { useStore, uid } from "../data/store";
 import type { Boat, Contact, Customer, Lead, LeadStatus } from "../data/types";
 import { byId, fullName } from "../data/selectors";
@@ -318,8 +319,8 @@ export function ContactsPage() {
               <Pill cls={k.category === "Emergency" ? "sp-red" : k.category === "Authority" ? "sp-purple" : k.category === "Service" ? "sp-blue" : "sp-gray"} plain>{k.category}</Pill>
             </div>
             <div className="contact-row" onClick={(e) => e.stopPropagation()}>
-              {k.phone && <a className="btn sm" href={`tel:${k.phone.replace(/[^\d+]/g, "")}`}><Phone />{k.phone}</a>}
-              {k.email && <a className="btn sm" href={`mailto:${k.email}`}><Mail />Email</a>}
+              {k.phone && <CopyLink href={`tel:${k.phone.replace(/[^\d+]/g, "")}`} copy={k.phone} what="Number" icon={<Phone />} label={k.phone} />}
+              {k.email && <CopyLink href={`mailto:${k.email}`} copy={k.email} what="Email" icon={<Mail />} label="Email" />}
             </div>
           </div>
         ))}

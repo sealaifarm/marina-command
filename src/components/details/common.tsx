@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Mail, MessageSquare, Phone } from "lucide-react";
+import { Check, Mail, MessageSquare, Phone } from "lucide-react";
+import type { ReactNode } from "react";
 import type { EntityRef } from "../../data/types";
 import { useStore } from "../../data/store";
 
@@ -9,14 +10,51 @@ export function useGo(inDrawer: boolean) {
   return (ref: EntityRef) => (inDrawer ? push(ref) : open(ref));
 }
 
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const t = document.createElement("textarea");
+    t.value = text;
+    t.style.position = "fixed";
+    t.style.opacity = "0";
+    document.body.appendChild(t);
+    t.select();
+    try { document.execCommand("copy"); } catch { /* nothing else to try */ }
+    t.remove();
+  }
+}
+
+/** A Call / Text / Email link that also copies the number or address and says so. */
+export function CopyLink({ href, copy, what, icon, label, className = "btn sm", ariaLabel }: { href: string; copy: string; what: string; icon: ReactNode; label?: ReactNode; className?: string; ariaLabel?: string }) {
+  const { toast } = useStore();
+  const [copied, setCopied] = useState(false);
+  return (
+    <a
+      className={`${className} ${copied ? "copied" : ""}`}
+      href={href}
+      aria-label={ariaLabel}
+      onClick={(e) => {
+        e.stopPropagation();
+        void copyText(copy);
+        setCopied(true);
+        toast(`${what} copied: ${copy}`);
+        setTimeout(() => setCopied(false), 1600);
+      }}
+    >
+      {copied ? <Check /> : icon}{label !== undefined && (copied ? "Copied" : label)}
+    </a>
+  );
+}
+
 export function ContactButtons({ phone, email }: { phone?: string; email?: string }) {
   if (!phone && !email) return null;
   const tel = phone?.replace(/[^\d+]/g, "");
   return (
     <div className="contact-row">
-      {phone && <a className="btn sm" href={`tel:${tel}`}><Phone />Call</a>}
-      {phone && <a className="btn sm" href={`sms:${tel}`}><MessageSquare />Text</a>}
-      {email && <a className="btn sm" href={`mailto:${email}`}><Mail />Email</a>}
+      {phone && <CopyLink href={`tel:${tel}`} copy={phone} what="Number" icon={<Phone />} label="Call" />}
+      {phone && <CopyLink href={`sms:${tel}`} copy={phone} what="Number" icon={<MessageSquare />} label="Text" />}
+      {email && <CopyLink href={`mailto:${email}`} copy={email} what="Email" icon={<Mail />} label="Email" />}
     </div>
   );
 }
