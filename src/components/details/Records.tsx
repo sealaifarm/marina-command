@@ -80,7 +80,6 @@ export function CustomerBody({ id }: { id: string }) {
   const c = byId(state.customers, id);
   if (!c) return null;
   const boats = state.boats.filter((b) => b.ownerId === c.id);
-  const res = state.reservations.filter((r) => r.customerId === c.id).sort((a, b) => b.arrival.localeCompare(a.arrival));
   const reports = state.reports.filter((r) => r.customerId === c.id);
   const history = [
     ...state.activity.filter((a) => a.customerId === c.id).map((a) => ({ at: a.at, text: a.text, who: byId(state.staff, a.staffId)?.name, color: "blue" as const })),
@@ -113,15 +112,6 @@ export function CustomerBody({ id }: { id: string }) {
           );
         })}
       </div>
-      {can("/reservations") && (
-        <div className="d-section">
-          <h3>Reservations</h3>
-          {res.length === 0 && <div className="empty-inline" style={{ paddingTop: 0 }}>No reservations.</div>}
-          {res.slice(0, 5).map((r) => (
-            <LinkCard key={r.id} icon={<CalendarCheck />} title={`${fmtDay(r.arrival)} → ${fmtDay(r.departure)}`} sub={`${byId(state.boats, r.boatId)?.name} · ${r.slipId ?? "No slip yet"}`} onClick={() => go({ type: "reservation", id: r.id })} />
-          ))}
-        </div>
-      )}
       <ServiceSection customerId={c.id} />
       <div className="d-section">
         <h3>Notes</h3>
@@ -144,14 +134,12 @@ export function newToken() {
 export function CustomerActions({ id }: { id: string }) {
   const { state, update } = useStore();
   const can = useCan();
-  const ui = useUI();
   const [edit, setEdit] = useState(false);
   const [qr, setQr] = useState(false);
   const c = byId(state.customers, id);
   if (!c) return null;
   return (
     <>
-      {can("/reservations") && <button className="btn primary" onClick={() => ui.newReservation({ customerId: c.id })}><CalendarPlus />New reservation</button>}
       {state.publicCode && can("/customers/member-page") && <button className="btn" onClick={() => { if (!c.portalToken) update("customers", c.id, { portalToken: newToken() }); setQr(true); }}><QrCode />QR code</button>}
       <button className="btn push" onClick={() => setEdit(true)}><Pencil />Edit</button>
       {qr && c.portalToken && state.publicCode && (
@@ -260,7 +248,7 @@ export function BoatActions({ id }: { id: string }) {
   if (!b) return null;
   return (
     <>
-      {can("/reservations") && <button className="btn primary" onClick={() => ui.newReservation({ customerId: b.ownerId, boatId: b.id })}><CalendarPlus />New reservation</button>}
+      {can("/reservations") && byId(state.customers, b.ownerId)?.kind !== "tenant" && <button className="btn primary" onClick={() => ui.newReservation({ customerId: b.ownerId, boatId: b.id })}><CalendarPlus />New reservation</button>}
       <button className="btn push" onClick={() => setEdit(true)}><Pencil />Edit</button>
       {edit && <EditModal title="Edit boat" fields={boatFields} initial={b as unknown as Record<string, unknown>} onClose={() => setEdit(false)} onSave={(v) => update("boats", b.id, v as Partial<Boat>)} />}
     </>
