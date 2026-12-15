@@ -148,6 +148,35 @@ export interface Boat {
   ownerId: string;
   slipId: string | null; // home slip for annual tenants
   notes: string;
+  /** kept in the dry stack (launched by forklift) instead of a wet slip */
+  dryStack?: boolean;
+  /** where it sits in the racks, e.g. "R2-14" */
+  rackSpot?: string;
+}
+
+export type LaunchStatus = "Scheduled" | "In water" | "Done" | "Cancelled";
+
+/** One trip out of the dry stack: launched in the morning, back in the rack when it returns. */
+export interface Launch {
+  id: string;
+  boatId: string;
+  customerId: string;
+  /** the day and time the boater wants it in the water (local, "YYYY-MM-DD" and "HH:MM") */
+  date: string;
+  time: string;
+  /** when they expect to be back, if they said */
+  backBy: string | null;
+  status: LaunchStatus;
+  note: string;
+  source: "app" | "staff";
+  requestedAt: string;
+  launchedAt: string | null;
+  launchedBy: string | null;
+  /** the boater tapped "I'm heading back" */
+  returningAt: string | null;
+  retrievedAt: string | null;
+  retrievedBy: string | null;
+  cancelledAt?: string | null;
 }
 
 export type ReservationStatus = "Pending" | "Confirmed" | "Checked in" | "Checked out" | "Cancelled";
@@ -458,6 +487,9 @@ export interface MarinaSettings {
   phone: string;
   email: string;
   checkInTime: string;
+  /** dry stack hours: launches can be asked for between these times */
+  dryStackOpen?: string;
+  dryStackClose?: string;
   checkOutTime: string;
   transientRate: number; // per ft per night
   walkReminderDays: number;
@@ -494,6 +526,7 @@ export interface State {
   floatPlans: FloatPlan[];
   documents: MemberDocument[];
   workOrders: WorkOrder[];
+  launches: Launch[];
   currentUserId: string;
   /** code in the customer page link (/m/:code) */
   publicCode?: string;

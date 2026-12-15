@@ -4,7 +4,7 @@ import type { MarinaSettings, Staff, State } from "./types";
 import { sortPlaces } from "./selectors";
 
 /** Collections stored in the `records` table, one row per item. */
-export const RECORD_KINDS = ["docks", "slips", "customers", "boats", "reservations", "tasks", "reports", "walks", "leads", "contacts", "activity", "floatPlans", "documents", "workOrders"] as const;
+export const RECORD_KINDS = ["docks", "slips", "customers", "boats", "reservations", "tasks", "reports", "walks", "leads", "contacts", "activity", "floatPlans", "documents", "workOrders", "launches"] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 export interface MembershipSummary { marinaId: string; marinaName: string; role: Staff["role"]; active: boolean }

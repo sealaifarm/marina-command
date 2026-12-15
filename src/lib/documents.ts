@@ -96,12 +96,12 @@ export function statusText(k: KindStatus): string {
 
 /** slip holders: members with a boat in a slip */
 export function slipHolders(state: Pick<State, "customers" | "boats">): Customer[] {
-  const holders = new Set(state.boats.filter((b) => b.slipId).map((b) => b.ownerId));
+  const holders = new Set(state.boats.filter((b) => b.slipId || b.dryStack).map((b) => b.ownerId));
   return state.customers.filter((c) => c.kind === "tenant" && holders.has(c.id));
 }
 
 export function memberDocStatus(state: Pick<State, "documents" | "settings" | "boats">, customerId: string) {
-  const hasSlip = state.boats.some((b) => b.ownerId === customerId && b.slipId);
+  const hasSlip = state.boats.some((b) => b.ownerId === customerId && (b.slipId || b.dryStack));
   return memberStatus(state.documents.filter((d) => d.customerId === customerId), state.settings, hasSlip);
 }
 

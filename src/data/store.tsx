@@ -79,7 +79,7 @@ export type SaveState = "saved" | "saving" | "offline";
 const KIND_LABEL: Record<RecordKind, string> = {
   docks: "docks", slips: "slips", customers: "members", boats: "boats", reservations: "reservations", tasks: "tasks",
   reports: "member requests", walks: "dock walks", leads: "leads", contacts: "contacts", activity: "the activity log",
-  floatPlans: "float plans", documents: "documents", workOrders: "work orders",
+  floatPlans: "float plans", documents: "documents", workOrders: "work orders", launches: "launches",
 };
 
 type Rec = { id: string };

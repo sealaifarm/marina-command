@@ -19,12 +19,12 @@ export function MemberDocuments() {
   const { portal: p } = useMember();
   const [upload, setUpload] = useState<{ kind: DocKind; fixed: boolean } | null>(null);
   const [view, setView] = useState<Doc | null>(null);
-  const status = memberStatus(p.documents, p.marina, p.slips.length > 0);
-  const required = p.slips.length > 0 ? p.marina.requiredDocs : [];
+  const status = memberStatus(p.documents, p.marina, (p.slips.length > 0 || p.dryStack.boats.length > 0));
+  const required = (p.slips.length > 0 || p.dryStack.boats.length > 0) ? p.marina.requiredDocs : [];
   const tone = (k: KindStatus) => (k.state === "ok" ? "green" : k.state === "pending" ? "blue" : k.state === "expiring" ? "amber" : "red");
   const line = (k: KindStatus) =>
     k.state === "ok" ? (k.doc?.expiresOn ? `Good through ${fmtDayLong(k.doc.expiresOn)}.` : "On file.")
-    : k.state === "missing" ? `${p.marina.name} needs one for every slip.${k.kind === "Insurance" && p.marina.insuranceMinimum ? ` At least $${p.marina.insuranceMinimum.toLocaleString("en-US")} liability.` : ""}`
+    : k.state === "missing" ? `${p.marina.name} needs one for every boat here.${k.kind === "Insurance" && p.marina.insuranceMinimum ? ` At least $${p.marina.insuranceMinimum.toLocaleString("en-US")} liability.` : ""}`
     : k.state === "pending" ? "The office will check it soon."
     : k.state === "rejected" ? "The office couldn't accept the last one. See the note below."
     : "Please upload the new one.";

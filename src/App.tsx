@@ -12,6 +12,7 @@ import { ReservationsPage } from "./pages/Reservations";
 import ReportsPage from "./pages/Reports";
 import { DocumentsPage } from "./pages/Documents";
 import { HoursPage, WorkOrderPage, WorkOrdersPage } from "./pages/Service";
+import { LaunchesPage, LaunchLogPage, RackPage } from "./pages/DryStack";
 import FloatPlansPage from "./pages/FloatPlans";
 import LayoutEditor from "./pages/LayoutEditor";
 import Landing from "./pages/public/Landing";
@@ -67,6 +68,9 @@ export default function App() {
             <Route path="customers/member-page" element={<MemberPage />} />
             <Route path="service" element={<WorkOrdersPage />} />
             <Route path="service/hours" element={<HoursPage />} />
+            <Route path="dry-stack" element={<LaunchesPage />} />
+            <Route path="dry-stack/rack" element={<RackPage />} />
+            <Route path="dry-stack/log" element={<LaunchLogPage />} />
             <Route path="service/:id" element={<WorkOrderPage />} />
             <Route path="reservations" element={<ReservationsPage />} />
             <Route path="reservations/arrivals" element={<Navigate to="/reservations" replace />} />

@@ -51,6 +51,14 @@ export const ACCESS_MODULES: AccessModule[] = [
       { key: "/service/hours", label: "Hours" },
     ],
   },
+  {
+    key: "dry-stack", label: "Dry Stack",
+    pages: [
+      { key: "/dry-stack", label: "Launches" },
+      { key: "/dry-stack/rack", label: "Rack" },
+      { key: "/dry-stack/log", label: "Log" },
+    ],
+  },
   { key: "reports", label: "Reports", pages: [{ key: "/reports", label: "Reports" }] },
 ];
 
@@ -62,7 +70,7 @@ export const ROLE_DEFAULTS: Record<Staff["role"], string[]> = {
   Dockhand: [
     "/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/review",
     "/marina/contacts", "/customers", "/customers/boats", "/service",
-    "/reservations",
+    "/reservations", "/dry-stack", "/dry-stack/rack",
   ],
   Maintenance: ["/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/review", "/marina/contacts", "/service", "/service/hours"],
 };

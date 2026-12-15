@@ -172,3 +172,19 @@
 .mb-doc-status b { display: block; font-size: 16.5px; font-weight: 800; }
 .mb-doc-status small { display: block; font-size: 14px; color: var(--mb-muted, #667085); margin-top: 3px; line-height: 1.45; }
 .mb-doc-status .cp-btn.sm { margin-top: 12px; padding: 10px 16px; font-size: 14.5px; width: auto; }
+/* dry stack */
+.mb-launch-btn { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 18px 0 0; }
+.mb-launch-btn svg { width: 22px; height: 22px; }
+.mb-launch { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px; }
+.mb-launch.out { border: 2px solid #B7D3FB; }
+.mb-launch .ic { width: 46px; height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0; }
+.mb-launch .grow { flex: 1; min-width: 0; }
+.mb-launch b { display: block; font-size: 17px; font-weight: 800; line-height: 1.3; }
+.mb-launch small { display: block; color: var(--ink-muted); font-size: 14px; margin-top: 4px; line-height: 1.45; }
+.mb-launch .cp-btn { margin-top: 14px; }
+.mb-launch-done { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-weight: 700; color: var(--status-won); font-size: 15px; }
+.mb-launch-done svg { width: 18px; height: 18px; }
+.mb-link { background: none; border: 0; padding: 0; margin-top: 10px; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--ink-muted); text-decoration: underline; cursor: pointer; }
+.mb-times { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-height: 236px; overflow-y: auto; padding: 2px; }
+.mb-times button { padding: 13px 6px; border-radius: 14px; border: 2px solid var(--border); background: var(--surface); font: inherit; font-size: 15px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.mb-times button.on { border-color: var(--ink); background: var(--ink); color: #fff; }
