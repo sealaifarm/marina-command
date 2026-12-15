@@ -9,7 +9,7 @@ import { useClickOutside, useEscape } from "./ui";
  * Members are the marina's slip holders; a long list of names is hard to scroll, so it searches.
  */
 export function MemberPicker({
-  value, onChange, emptyLabel, autoFocus,
+  value, onChange, emptyLabel,
 }: {
   value: string;
   onChange: (id: string) => void;
@@ -18,9 +18,11 @@ export function MemberPicker({
   autoFocus?: boolean;
 }) {
   const { state } = useStore();
-  const [open, setOpen] = useState(!!autoFocus && !value);
+  const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [hi, setHi] = useState(0);
+  /** the full list, shown only when asked for with the arrow key */
+  const [browse, setBrowse] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useClickOutside(box, () => setOpen(false), open);
   useEscape(() => setOpen(false), open);
@@ -41,7 +43,7 @@ export function MemberPicker({
   const s = q.trim().toLowerCase();
   const list = s ? members.filter((m) => s.split(/\s+/).every((w) => m.hay.includes(w))) : members;
   const current = members.find((m) => m.id === value);
-  const pick = (id: string) => { onChange(id); setOpen(false); setQ(""); };
+  const pick = (id: string) => { onChange(id); setOpen(false); setQ(""); setBrowse(false); };
 
   return (
     <div className="picker" ref={box}>
@@ -54,19 +56,19 @@ export function MemberPicker({
             placeholder="Type a name, boat or slip"
             onChange={(e) => { setQ(e.target.value); setHi(0); }}
             onKeyDown={(e) => {
-              if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(h + 1, list.length - 1)); }
+              if (e.key === "ArrowDown") { e.preventDefault(); setBrowse(true); setHi((h) => Math.min(h + 1, list.length - 1)); }
               if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
               if (e.key === "Enter" && list[hi]) { e.preventDefault(); pick(list[hi].id); }
             }}
           />
         </div>
       ) : (
-        <button type="button" className="picker-btn" onClick={() => setOpen(true)} autoFocus={autoFocus}>
+        <button type="button" className="picker-btn" onClick={() => setOpen(true)}>
           <span className={current ? "" : "faint"}>{current ? current.name : emptyLabel ?? "Choose a member"}</span>
           {current && emptyLabel ? <X onClick={(e) => { e.stopPropagation(); onChange(""); }} aria-label="Clear" /> : <ChevronDown />}
         </button>
       )}
-      {open && (
+      {open && (s || browse) && (
         <div className="picker-list" role="listbox">
           {emptyLabel && !s && <button type="button" className="picker-opt" onClick={() => pick("")}><span className="muted">{emptyLabel}</span></button>}
           {list.slice(0, 60).map((m, i) => (

@@ -257,7 +257,7 @@ export function UploadDocModal({ customerId, kind: k0 = "Insurance", onClose }: 
         </Field>
         <Field label="File" span>
           <FileDrop className={`file-drop ${file ? "has" : ""}`} accept={FILE_ACCEPT} icon={<FileText />}
-            label={file ? `${file.name} · ${fmtSize(file.size)}` : "Drop a PDF or photo here, or click to choose"}
+            label={file ? `${file.name} · ${fmtSize(file.size)}` : "Choose a file"}
             onFile={(f) => { const p = checkFile(f); setError(p ?? ""); setFile(p ? null : f); }} />
         </Field>
         {kind === "Other" && <Field label="Name" span><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Survey 2026" /></Field>}

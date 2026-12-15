@@ -129,7 +129,7 @@ export function ReportIssueModal({ onClose, slipId: slip0 }: { onClose: () => vo
               <button type="button" className="icon-btn plain" aria-label="Remove photo" onClick={() => pick(null)}><X /></button>
             </div>
           ) : (
-            <FileDrop accept="image/*" icon={<Camera />} label="Drop a photo here, or click to choose (optional)" onFile={pick} />
+            <FileDrop accept="image/*" icon={<Camera />} label="Add a photo" onFile={pick} />
           )}
         </Field>
         <div className="access-list" style={{ gridColumn: "1 / -1" }}>
