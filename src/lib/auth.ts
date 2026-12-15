@@ -9,7 +9,7 @@ import { isCloud, supabase } from "./supabase";
 
 const KEY = "marina-command:session";
 
-export interface Session { email: string; userId?: string; name?: string; marina?: string; at: string }
+export interface Session { email: string; userId?: string; name?: string; marina?: string; /** "member" for slip holders who signed up in the member app */ account?: string; at: string }
 
 const listeners = new Set<() => void>();
 /** undefined = still checking, null = signed out */
@@ -30,7 +30,7 @@ function set(s: Session | null) {
 
 if (supabase) {
   const fromSupabase = (s: { user: { id: string; email?: string; user_metadata?: Record<string, unknown> } } | null): Session | null =>
-    s ? { email: s.user.email ?? "", userId: s.user.id, name: (s.user.user_metadata?.full_name as string) || undefined, marina: (s.user.user_metadata?.marina_name as string) || undefined, at: new Date().toISOString() } : null;
+    s ? { email: s.user.email ?? "", userId: s.user.id, name: (s.user.user_metadata?.full_name as string) || undefined, marina: (s.user.user_metadata?.marina_name as string) || undefined, account: (s.user.user_metadata?.account as string) || undefined, at: new Date().toISOString() } : null;
   supabase.auth.getSession().then(({ data }) => set(fromSupabase(data.session)));
   supabase.auth.onAuthStateChange((_e, s) => {
     const next = fromSupabase(s);

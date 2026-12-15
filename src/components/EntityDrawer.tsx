@@ -3,18 +3,22 @@ import { useNavigate } from "react-router-dom";
 import { useStore } from "../data/store";
 import type { EntityRef } from "../data/types";
 import { useEscape } from "./ui";
+import { EDIT_PAGES } from "../lib/access";
+import { useCan } from "./details/common";
 import { SlipActions, SlipBody, SlipHeader } from "./details/SlipDetails";
 import * as R from "./details/Records";
 import * as F from "./details/FloatPlanDetails";
+import * as D from "./details/DocumentDetails";
 
-const COLL: Record<EntityRef["type"], "slips" | "customers" | "boats" | "reservations" | "tasks" | "reports" | "leads" | "contacts" | "floatPlans"> = {
-  floatplan: "floatPlans",
+const COLL: Record<EntityRef["type"], "slips" | "customers" | "boats" | "reservations" | "tasks" | "reports" | "leads" | "contacts" | "floatPlans" | "documents"> = {
+  floatplan: "floatPlans", document: "documents",
   slip: "slips", customer: "customers", boat: "boats", reservation: "reservations", task: "tasks", report: "reports", lead: "leads", contact: "contacts",
 };
 
 export function EntityDrawer() {
   const { state, drawer, back, closeDrawer } = useStore();
   const nav = useNavigate();
+  const can = useCan();
   const ref = drawer[drawer.length - 1];
   useEscape(() => { if (!document.querySelector(".modal")) closeDrawer(); }, !!ref);
   if (!ref) return null;
@@ -31,6 +35,7 @@ export function EntityDrawer() {
     case "report": head = <R.ReportHeader id={ref.id} />; body = <R.ReportBody id={ref.id} />; actions = <R.ReportActions id={ref.id} />; break;
     case "lead": head = <R.LeadHeader id={ref.id} />; body = <R.LeadBody id={ref.id} />; actions = <R.LeadActions id={ref.id} />; break;
     case "floatplan": head = <F.FloatPlanHeader id={ref.id} />; body = <F.FloatPlanBody id={ref.id} />; actions = <F.FloatPlanActions id={ref.id} />; break;
+    case "document": head = <D.DocumentHeader id={ref.id} />; body = <D.DocumentBody id={ref.id} />; actions = <D.DocumentActions id={ref.id} />; break;
     case "contact": head = <R.ContactHeader id={ref.id} />; body = <R.ContactBody id={ref.id} />; actions = <R.ContactActions id={ref.id} />; break;
   }
 
@@ -47,7 +52,7 @@ export function EntityDrawer() {
           <button className="icon-btn plain" onClick={closeDrawer} aria-label="Close"><X /></button>
         </div>
         <div className="drawer-body">{body}</div>
-        <div className="drawer-actions">{actions}</div>
+        {(!EDIT_PAGES[ref.type] || can(EDIT_PAGES[ref.type])) && <div className="drawer-actions">{actions}</div>}
       </aside>
     </>
   );

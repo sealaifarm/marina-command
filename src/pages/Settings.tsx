@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Check, Lock, Plus } from "lucide-react";
 import { useStore, uid } from "../data/store";
-import type { Staff } from "../data/types";
+import type { RateCard, Staff } from "../data/types";
+import { estimate, ratesOf } from "../lib/rates";
+import { usd } from "../components/Quote";
 import { Avatar, Confirm, Field, Modal, PageHead, Pill } from "../components/ui";
 import { hasDemo, isEmptyMarina } from "../data/demo";
 import { isCloud } from "../lib/supabase";
@@ -9,6 +12,7 @@ import { timeAgoLc } from "../lib/date";
 import { useMarinas } from "../components/CloudGate";
 import { cancelInvitation, listInvitations, resendInvitation, sendInvitation, type Invitation } from "../data/cloud";
 import { accessSummary, ACCESS_MODULES, allowedPages, isManager, ROLE_DEFAULTS } from "../lib/access";
+import { REQUIRABLE, requiredDocs } from "../lib/documents";
 
 function SaveBar({ dirty, onSave, onReset }: { dirty: boolean; onSave: () => void; onReset: () => void }) {
   return (
@@ -84,7 +88,17 @@ function SampleData() {
 
 export function SettingsPreferences() {
   const { state, setSettings, toast } = useStore();
-  const pick = () => ({ checkInTime: state.settings.checkInTime, checkOutTime: state.settings.checkOutTime, transientRate: state.settings.transientRate, walkReminderDays: state.settings.walkReminderDays });
+  const pick = () => ({
+    checkInTime: state.settings.checkInTime, checkOutTime: state.settings.checkOutTime, walkReminderDays: state.settings.walkReminderDays,
+    requiredDocs: requiredDocs(state.settings), insuranceMinimum: state.settings.insuranceMinimum ?? 0,
+    docReminderDays: state.settings.docReminderDays ?? 30, memberSelfSignup: state.settings.memberSelfSignup ?? false,
+  });
+  const Toggle = ({ on, set, label, sub }: { on: boolean; set: (v: boolean) => void; label: string; sub: string }) => (
+    <div className="access-row">
+      <div className="grow"><div className="cell-main">{label}</div><div className="small muted">{sub}</div></div>
+      <button type="button" role="switch" aria-checked={on} aria-label={label} className={`switch ${on ? "on" : ""}`} onClick={() => set(!on)}><span /></button>
+    </div>
+  );
   const [v, setV] = useState(pick);
   const dirty = JSON.stringify(v) !== JSON.stringify(pick());
   return (
@@ -93,16 +107,43 @@ export function SettingsPreferences() {
       <div className="card card-pad settings-card">
         <div className="form-section">
           <h3>Reservations</h3>
+          <p className="small muted" style={{ margin: "-4px 0 14px" }}>Prices are set on the <Link to="/settings/rates" className="link" style={{ fontSize: "inherit" }}>Rates</Link> page.</p>
           <div className="form-grid three">
             <Field label="Check-in time"><input type="time" value={v.checkInTime} onChange={(e) => setV({ ...v, checkInTime: e.target.value })} /></Field>
             <Field label="Check-out time"><input type="time" value={v.checkOutTime} onChange={(e) => setV({ ...v, checkOutTime: e.target.value })} /></Field>
-            <Field label="Guest rate per ft, per night"><div className="unit"><input type="number" step="0.25" value={v.transientRate} onChange={(e) => setV({ ...v, transientRate: Number(e.target.value) })} /><span>$</span></div></Field>
           </div>
         </div>
         <div className="form-section">
           <h3>Dock walks</h3>
           <div className="form-grid three">
             <Field label="Walk each dock every"><div className="unit"><input type="number" min={1} value={v.walkReminderDays} onChange={(e) => setV({ ...v, walkReminderDays: Number(e.target.value) })} /><span>days</span></div></Field>
+          </div>
+        </div>
+        <div className="form-section">
+          <h3>Documents</h3>
+          <Field label="Every slip holder must have">
+            <div className="choice-row">
+              {REQUIRABLE.map((k) => {
+                const on = v.requiredDocs.includes(k);
+                return (
+                  <button key={k} type="button" className={`pill ${on ? "active" : ""}`} onClick={() => setV({ ...v, requiredDocs: on ? v.requiredDocs.filter((x) => x !== k) : [...v.requiredDocs, k] })}>
+                    {on && <Check size={13} />}{k}
+                  </button>
+                );
+              })}
+            </div>
+          </Field>
+          <div className="form-grid three" style={{ marginTop: 22 }}>
+            <Field label="Remind before expiry"><div className="unit"><input type="number" min={1} max={120} value={v.docReminderDays} onChange={(e) => setV({ ...v, docReminderDays: Math.min(120, Math.max(1, Number(e.target.value) || 30)) })} /><span>days</span></div></Field>
+            {v.requiredDocs.includes("Insurance") && (
+              <Field label="Minimum liability" hint="0 means no minimum."><div className="unit"><input type="number" min={0} step={50000} value={v.insuranceMinimum} onChange={(e) => setV({ ...v, insuranceMinimum: Math.max(0, Number(e.target.value)) })} /><span>$</span></div></Field>
+            )}
+          </div>
+        </div>
+        <div className="form-section">
+          <h3>Member app</h3>
+          <div className="access-list">
+            <Toggle on={v.memberSelfSignup} set={(x) => setV({ ...v, memberSelfSignup: x })} label="Members can sign up on their own" sub="When off, members need an invitation." />
           </div>
         </div>
         <SaveBar dirty={dirty} onReset={() => setV(pick())} onSave={() => { setSettings(v); toast("Preferences saved"); }} />
@@ -288,5 +329,85 @@ function UserEditor({ user, isSelf, onClose, onSave, onToggleActive, invite }: {
         </div>
       </div>
     </Modal>
+  );
+}
+
+/* ================= RATES ================= */
+type RateDraft = Record<Exclude<keyof RateCard, "seasonLabel" | "longStayDiscounts">, string> & { seasonLabel: string; longStayDiscounts: boolean };
+const toDraft = (c: RateCard): RateDraft => {
+  const out = {} as Record<string, string | boolean>;
+  for (const [k, v] of Object.entries(c)) out[k] = typeof v === "number" ? String(v) : v;
+  return out as RateDraft;
+};
+const fromDraft = (d: RateDraft): RateCard => {
+  const out = {} as Record<string, string | number | boolean>;
+  for (const [k, v] of Object.entries(d)) out[k] = typeof v === "string" && k !== "seasonLabel" ? Math.max(0, Math.round((Number(v) || 0) * 100) / 100) : v;
+  return out as unknown as RateCard;
+};
+
+/** Each marina's own prices: they price new reservations, the quick quote and work order labor. */
+export function SettingsRates() {
+  const { state, setSettings, toast } = useStore();
+  const saved = ratesOf(state.settings);
+  const [d, setD] = useState<RateDraft>(() => toDraft(saved));
+  const [more, setMore] = useState(false);
+  const card = fromDraft(d);
+  const dirty = JSON.stringify(card) !== JSON.stringify(saved) || !state.settings.rates;
+  const [len, setLen] = useState("34");
+  const L = parseFloat(len) || 0;
+
+  const input = (k: keyof RateDraft, unit: string, label: string) => (
+    <div className="unit"><input inputMode="decimal" aria-label={label} value={d[k] as string} onChange={(e) => setD({ ...d, [k]: e.target.value.replace(/[^\d.]/g, "") })} /><span>{unit}</span></div>
+  );
+  const row = (k: keyof RateDraft, label: string, unit = "$ per ft") => (
+    <div className="rate-row" key={k}><span>{label}</span>{input(k, unit, label)}</div>
+  );
+  const night = L ? estimate(card, { term: "stay", length: L, nights: 1, power: "30A" }).total : 0;
+  const month = L ? estimate(card, { term: "monthly", length: L, months: 1, power: "30A" }).total : 0;
+  const year = L ? estimate(card, { term: "annual", length: L }).total : 0;
+
+  return (
+    <>
+      <PageHead title="Rates" sub="Used for new reservations and quotes. Reservations already made keep their price." />
+      <div className="card card-pad settings-card rates-card">
+        <div className="form-section">
+          <h3>Slip price per foot of boat</h3>
+          {row("nightly", "Night")}
+          {row("weekly", "Week")}
+          {row("monthly", "Month")}
+          {row("seasonal", "Season")}
+          {row("annual", "Year")}
+        </div>
+        <div className="form-section">
+          <h3>Shore power per night</h3>
+          {row("power30", "30 amp", "$")}
+          {row("power50", "50 amp", "$")}
+        </div>
+        <div className="rate-example-line">
+          A <span className="unit inline"><input inputMode="decimal" aria-label="Boat length" value={len} onChange={(e) => setLen(e.target.value)} /><span>ft</span></span> boat pays
+          {L ? <> <b>{usd(night)}</b> a night, <b>{usd(month)}</b> a month and <b>{usd(year)}</b> a year, with power.</> : " …"}
+        </div>
+        <button type="button" className="link more-toggle" onClick={() => setMore(!more)}>{more ? "Fewer options" : "More options"}</button>
+        {more && (
+          <div className="form-section" style={{ marginTop: 16 }}>
+            <div className="access-list" style={{ marginBottom: 18 }}>
+              <div className="access-row">
+                <div className="grow"><div className="cell-main">Use week and month prices for longer stays</div><div className="small muted">Off: every stay is priced per night.</div></div>
+                <button type="button" role="switch" aria-checked={d.longStayDiscounts} aria-label="Week and month prices" className={`switch ${d.longStayDiscounts ? "on" : ""}`} onClick={() => setD({ ...d, longStayDiscounts: !d.longStayDiscounts })}><span /></button>
+              </div>
+            </div>
+            <div className="form-grid three">
+              <Field label="Season runs"><input value={d.seasonLabel} onChange={(e) => setD({ ...d, seasonLabel: e.target.value })} placeholder="May to October" /></Field>
+              <Field label="100 amp, per night">{input("power100", "$", "100 amp")}</Field>
+              <Field label="Minimum length" hint="Smaller boats pay for this length">{input("minLength", "ft", "Minimum length")}</Field>
+              <Field label="Multihull extra">{input("multihullPct", "%", "Multihull extra")}</Field>
+              <Field label="Tax">{input("taxPct", "%", "Tax")}</Field>
+              <Field label="Service labor">{input("laborRate", "$/h", "Service labor")}</Field>
+            </div>
+          </div>
+        )}
+        <SaveBar dirty={dirty} onReset={() => setD(toDraft(saved))} onSave={() => { setSettings({ rates: card, transientRate: card.nightly }); toast("Rates saved"); }} />
+      </div>
+    </>
   );
 }

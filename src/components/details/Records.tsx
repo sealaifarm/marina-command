@@ -1,19 +1,24 @@
 import { useState } from "react";
 import {
-  AlertTriangle, CalendarCheck, CalendarPlus, Check, ClipboardList, Footprints, MapPin, Pencil, QrCode, Sailboat, Trash2, User, UserPlus, X,
+  AlertTriangle, CalendarCheck, CalendarPlus, Check, ClipboardList, Footprints, MapPin, Pencil, QrCode, Sailboat, Trash2, User, UserPlus, Wrench, X,
 } from "lucide-react";
 import { useStore, uid } from "../../data/store";
 import type { Boat, Customer, LeadStatus, Priority, TaskStatus } from "../../data/types";
 import { byId, fullName, occupant, resBoat, resGuest } from "../../data/selectors";
 import { fmtDate, fmtDay, fmtTime, nowISO, relDay, timeAgo, today, timeAgoLc } from "../../lib/date";
 import { evaluateSlip } from "../../lib/recommend";
-import { Confirm, DField, Modal, LeadPill, LinkCard, PriorityPill, ReportPill, SlipChip, TaskPill } from "../ui";
-import { ContactButtons, History, NotesBox, useGo } from "./common";
+import { AddButton, Confirm, DField, Modal, LeadPill, LinkCard, PriorityPill, ReportPill, SlipChip, TaskPill } from "../ui";
+import { ContactButtons, History, NotesBox, useCan, useGo } from "./common";
 import { EditModal, type FieldDef } from "../EditModal";
 import { SlipPicker } from "../SlipPicker";
 import { CheckInButton, CheckOutButton } from "../../pages/Reservations";
 import { useUI } from "../Layout";
 import { customerPageUrl, QrPanel } from "../QrCode";
+import { MemberAccess } from "./MemberAccess";
+import { FilePreview, MemberDocsSection } from "./DocumentDetails";
+import { ISSUE_LABEL, reportTitle, workOrderFromReport } from "../ReportIssue";
+import { canOpen } from "../../lib/access";
+import { useNavigate } from "react-router-dom";
 
 /* ================= CUSTOMER ================= */
 export const customerFields: FieldDef[] = [
@@ -22,6 +27,8 @@ export const customerFields: FieldDef[] = [
   { key: "phone", label: "Phone", type: "tel" },
   { key: "email", label: "Email", type: "email" },
   { key: "city", label: "Home port / city", span: true },
+  { key: "emergencyName", label: "Emergency contact" },
+  { key: "emergencyPhone", label: "Emergency phone", type: "tel" },
 ];
 
 export const boatFields: FieldDef[] = [
@@ -53,13 +60,11 @@ export function CustomerHeader({ id }: { id: string }) {
 
 /** add a member's boat; the owner list is the marina's members */
 export function AddBoat({ ownerId, onClose, onAdd }: { ownerId?: string; onClose: () => void; onAdd: (b: Boat) => void }) {
-  const { state } = useStore();
-  const members = state.customers.filter((c) => c.kind === "tenant").sort((a, b) => a.lastName.localeCompare(b.lastName));
   return (
     <EditModal
       title="Add boat"
-      fields={[{ key: "ownerId", label: "Owner", type: "select", span: true, options: members.map((c) => ({ value: c.id, label: `${c.lastName}, ${c.firstName}` })) }, ...boatFields]}
-      initial={{ ownerId: ownerId ?? members[0]?.id ?? "", name: "", make: "", type: "Power", year: new Date().getFullYear(), length: "", beam: "", draft: "", power: "30A", registration: "" }}
+      fields={[...(ownerId ? [] : [{ key: "ownerId", label: "Owner", type: "member" as const, span: true, required: true }]), ...boatFields]}
+      initial={{ ownerId: ownerId ?? "", name: "", make: "", type: "Power", year: new Date().getFullYear(), length: "", beam: "", draft: "", power: "30A", registration: "" }}
       saveLabel="Add boat"
       onClose={onClose}
       onSave={(v) => onAdd({ id: uid("b"), ...(v as object), slipId: null, notes: "" } as Boat)}
@@ -69,12 +74,12 @@ export function AddBoat({ ownerId, onClose, onAdd }: { ownerId?: string; onClose
 
 export function CustomerBody({ id }: { id: string }) {
   const { state, update, add, log } = useStore();
+  const can = useCan();
   const go = useGo(true);
   const [addingBoat, setAddingBoat] = useState(false);
   const c = byId(state.customers, id);
   if (!c) return null;
   const boats = state.boats.filter((b) => b.ownerId === c.id);
-  const res = state.reservations.filter((r) => r.customerId === c.id).sort((a, b) => b.arrival.localeCompare(a.arrival));
   const reports = state.reports.filter((r) => r.customerId === c.id);
   const history = [
     ...state.activity.filter((a) => a.customerId === c.id).map((a) => ({ at: a.at, text: a.text, who: byId(state.staff, a.staffId)?.name, color: "blue" as const })),
@@ -83,17 +88,18 @@ export function CustomerBody({ id }: { id: string }) {
   return (
     <>
       <div className="d-section">
-        <h3>Contact</h3>
+        <h3>Member details</h3>
         <div className="d-grid">
           <DField label="Phone" value={c.phone} />
           <DField label="Email" value={c.email} span />
           <DField label="Member since" value={fmtDate(c.since, { year: true })} />
           <DField label="Home port" value={c.city} />
+          {(c.emergencyName || c.emergencyPhone) && <DField label="Emergency contact" value={[c.emergencyName, c.emergencyPhone].filter(Boolean).join(" · ")} span />}
         </div>
         <ContactButtons phone={c.phone} email={c.email} />
       </div>
       <div className="d-section">
-        <h3>Boats {c.kind === "tenant" && <button className="link" onClick={() => setAddingBoat(true)}>Add boat</button>}</h3>
+        <h3>Boats {c.kind === "tenant" && can(["/customers", "/customers/boats"]) && <AddButton label="Add a boat" onClick={() => setAddingBoat(true)} />}</h3>
         {boats.length === 0 && <div className="empty-inline" style={{ paddingTop: 0 }}>No boats yet.</div>}
         {addingBoat && <AddBoat ownerId={c.id} onClose={() => setAddingBoat(false)} onAdd={(b) => { add("boats", b); log(`Added boat ${b.name}`, { boatId: b.id, customerId: b.ownerId }); go({ type: "boat", id: b.id }); }} />}
         {boats.map((b) => {
@@ -104,16 +110,12 @@ export function CustomerBody({ id }: { id: string }) {
           );
         })}
       </div>
-      <div className="d-section">
-        <h3>Reservations</h3>
-        {res.length === 0 && <div className="empty-inline" style={{ paddingTop: 0 }}>No reservations.</div>}
-        {res.slice(0, 5).map((r) => (
-          <LinkCard key={r.id} icon={<CalendarCheck />} title={`${fmtDay(r.arrival)} → ${fmtDay(r.departure)}`} sub={`${byId(state.boats, r.boatId)?.name} · ${r.slipId ?? "No slip yet"}`} onClick={() => go({ type: "reservation", id: r.id })} />
-        ))}
-      </div>
+      <ServiceSection customerId={c.id} />
+      {(can("/customers") || can("/customers/documents")) && <MemberDocsSection c={c} />}
+      {can("/customers") && <MemberAccess c={c} />}
       <div className="d-section">
         <h3>Notes</h3>
-        <NotesBox value={c.notes} placeholder="Preferences, reminders, anything the team should know…" onSave={(v) => update("customers", c.id, { notes: v })} />
+        <NotesBox value={c.notes} readOnly={!can("/customers")} placeholder="Preferences, reminders, anything the team should know…" onSave={(v) => update("customers", c.id, { notes: v })} />
       </div>
       <div className="d-section">
         <h3>History</h3>
@@ -131,15 +133,14 @@ export function newToken() {
 
 export function CustomerActions({ id }: { id: string }) {
   const { state, update } = useStore();
-  const ui = useUI();
+  const can = useCan();
   const [edit, setEdit] = useState(false);
   const [qr, setQr] = useState(false);
   const c = byId(state.customers, id);
   if (!c) return null;
   return (
     <>
-      <button className="btn primary" onClick={() => ui.newReservation({ customerId: c.id })}><CalendarPlus />New reservation</button>
-      {state.publicCode && <button className="btn" onClick={() => { if (!c.portalToken) update("customers", c.id, { portalToken: newToken() }); setQr(true); }}><QrCode />QR code</button>}
+      {state.publicCode && can("/customers/member-page") && <button className="btn" onClick={() => { if (!c.portalToken) update("customers", c.id, { portalToken: newToken() }); setQr(true); }}><QrCode />QR code</button>}
       <button className="btn push" onClick={() => setEdit(true)}><Pencil />Edit</button>
       {qr && c.portalToken && state.publicCode && (
         <Modal title={`QR code for ${fullName(c)}`} onClose={() => setQr(false)}>
@@ -221,6 +222,7 @@ export function BoatBody({ id }: { id: string }) {
           <DField label="Registration" value={b.registration} />
         </div>
       </div>
+      {owner?.kind === "tenant" && <ServiceSection boatId={b.id} />}
       {res.length > 0 && (
         <div className="d-section">
           <h3>Reservations</h3>
@@ -239,13 +241,14 @@ export function BoatBody({ id }: { id: string }) {
 
 export function BoatActions({ id }: { id: string }) {
   const { state, update } = useStore();
+  const can = useCan();
   const ui = useUI();
   const [edit, setEdit] = useState(false);
   const b = byId(state.boats, id);
   if (!b) return null;
   return (
     <>
-      <button className="btn primary" onClick={() => ui.newReservation({ customerId: b.ownerId, boatId: b.id })}><CalendarPlus />New reservation</button>
+      {can("/reservations") && byId(state.customers, b.ownerId)?.kind !== "tenant" && <button className="btn primary" onClick={() => ui.newReservation({ customerId: b.ownerId, boatId: b.id })}><CalendarPlus />New reservation</button>}
       <button className="btn push" onClick={() => setEdit(true)}><Pencil />Edit</button>
       {edit && <EditModal title="Edit boat" fields={boatFields} initial={b as unknown as Record<string, unknown>} onClose={() => setEdit(false)} onSave={(v) => update("boats", b.id, v as Partial<Boat>)} />}
     </>
@@ -467,7 +470,7 @@ export function ReportHeader({ id }: { id: string }) {
   const r = byId(state.reports, id)!;
   return (
     <>
-      <div className="eyebrow">Member report · {r.category}</div>
+      <div className="eyebrow">{r.source === "staff" ? "Staff report" : "Member report"} · {ISSUE_LABEL[r.category] ?? r.category}{r.urgent ? " · Urgent" : ""}</div>
       <h2>{r.reporterName}</h2>
       <div className="meta-row"><ReportPill s={r.status} /><span className="small muted">{timeAgo(r.createdAt)}</span></div>
     </>
@@ -475,12 +478,14 @@ export function ReportHeader({ id }: { id: string }) {
 }
 
 export function ReportBody({ id }: { id: string }) {
-  const { state } = useStore();
+  const { state, closeDrawer } = useStore();
+  const nav = useNavigate();
   const go = useGo(true);
   const r = byId(state.reports, id);
   if (!r) return null;
   const c = byId(state.customers, r.customerId);
   const task = byId(state.tasks, r.taskId);
+  const wo = byId(state.workOrders, r.workOrderId);
   const occ = r.slipId ? occupant(state, r.slipId) : null;
   return (
     <>
@@ -510,6 +515,18 @@ export function ReportBody({ id }: { id: string }) {
           <ContactButtons phone={c.phone} email={c.email} />
         </div>
       )}
+      {r.photo && (
+        <div className="d-section">
+          <h3>Photo</h3>
+          <FilePreview path={r.photo} mime="image/jpeg" height={280} />
+        </div>
+      )}
+      {wo && (
+        <div className="d-section">
+          <h3>Work order</h3>
+          <LinkCard icon={<Wrench />} title={wo.title} sub={`${wo.number} · ${wo.stage}`} onClick={() => { closeDrawer(); nav(`/service/${wo.id}`); }} />
+        </div>
+      )}
       {task && (
         <div className="d-section">
           <h3>Task</h3>
@@ -521,14 +538,18 @@ export function ReportBody({ id }: { id: string }) {
 }
 
 export function ReportActions({ id }: { id: string }) {
-  const { state, update } = useStore();
+  const { state, add, update, log, toast, closeDrawer } = useStore();
+  const nav = useNavigate();
   const ui = useUI();
   const r = byId(state.reports, id);
   if (!r) return null;
   return (
     <>
-      {!r.taskId && r.status !== "Resolved" && (
-        <button className="btn primary" onClick={() => ui.newTask({ slipId: r.slipId, reportId: r.id, title: `${r.category}${r.slipId ? ` at ${r.slipId}` : ""}`, details: r.message })}><ClipboardList />Create task</button>
+      {!r.taskId && !r.workOrderId && r.status !== "Resolved" && (
+        <>
+          <button className="btn primary" onClick={() => ui.newTask({ slipId: r.slipId, reportId: r.id, title: reportTitle(r), details: r.message })}><ClipboardList />Create task</button>
+          <button className="btn" onClick={() => { const woId = workOrderFromReport(state, r, state.currentUserId, add, update, log); closeDrawer(); toast("Work order opened"); if (canOpen(byId(state.staff, state.currentUserId), "/service")) nav(`/service/${woId}`); }}><Wrench />Work order</button>
+        </>
       )}
       {r.status === "New" && <button className="btn" onClick={() => update("reports", r.id, { status: "Reviewed" })}>Mark reviewed</button>}
       {r.status !== "Resolved" ? (
@@ -697,5 +718,27 @@ export function ContactActions({ id }: { id: string }) {
       {edit && <EditModal title="Edit contact" fields={contactFields} initial={k as unknown as Record<string, unknown>} onClose={() => setEdit(false)} onSave={(v) => update("contacts", k.id, v)} />}
       {del && <Confirm title="Delete contact?" text={<><b>{k.name}</b> will be removed from your contacts.</>} confirmLabel="Delete" danger onClose={() => setDel(false)} onConfirm={() => { remove("contacts", k.id); closeDrawer(); }} />}
     </>
+  );
+}
+
+/** Work orders for a member or a boat, in their drawer. */
+export function ServiceSection({ customerId, boatId }: { customerId?: string; boatId?: string }) {
+  const { state, closeDrawer } = useStore();
+  const nav = useNavigate();
+  const ui = useUI();
+  const me = byId(state.staff, state.currentUserId);
+  if (!canOpen(me, "/service")) return null;
+  const list = state.workOrders
+    .filter((w) => (boatId ? w.boatId === boatId : w.customerId === customerId))
+    .sort((a, b) => Number(b.stage !== "Complete") - Number(a.stage !== "Complete") || b.createdAt.localeCompare(a.createdAt));
+  const boat = boatId ? byId(state.boats, boatId) : undefined;
+  return (
+    <div className="d-section">
+      <h3>Service <AddButton label="New work order" onClick={() => { closeDrawer(); ui.newWorkOrder({ customerId: customerId ?? boat?.ownerId ?? null, boatId: boatId ?? state.boats.find((b) => b.ownerId === customerId && b.slipId)?.id ?? null }); }} /></h3>
+      {list.length === 0 && <div className="empty-inline" style={{ paddingTop: 0 }}>No work orders.</div>}
+      {list.slice(0, 5).map((w) => (
+        <LinkCard key={w.id} icon={<Wrench />} title={w.title} sub={`${w.number} · ${w.stage === "Complete" ? "Done" : w.onHold ? "On hold" : w.stage}`} onClick={() => { closeDrawer(); nav(`/service/${w.id}`); }} />
+      ))}
+    </div>
   );
 }

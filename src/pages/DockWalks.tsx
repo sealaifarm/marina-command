@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { WalkHistory, WalkInsights } from "./WalkInsights";
 import {
   AlertTriangle, ArrowLeft, Check, ChevronRight, CircleSlash, Clock, Flag, Footprints, Sailboat, Trash2,
 } from "lucide-react";
@@ -18,10 +19,27 @@ export function DockWalksPage() {
   const done = state.walks.filter((w) => w.completedAt).sort((a, b) => b.completedAt!.localeCompare(a.completedAt!));
 
   const begin = (dockId: string) => nav(`/marina/dock-walks/${startWalk(dockId)}`);
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "history" ? "history" : params.get("tab") === "insights" ? "insights" : "walk";
+  const tabs = (
+    <div className="seg">
+      {([["walk", "Walk"], ["history", "History"], ["insights", "Insights"]] as const).map(([k, l]) => (
+        <button key={k} className={tab === k ? "on" : ""} onClick={() => setParams(k === "walk" ? {} : { tab: k }, { replace: true })}>{l}</button>
+      ))}
+    </div>
+  );
+  if (tab !== "walk") {
+    return (
+      <>
+        <PageHead title="Dock Walks" actions={tabs} />
+        {tab === "history" ? <WalkHistory /> : <WalkInsights />}
+      </>
+    );
+  }
 
   return (
     <>
-      <PageHead title="Dock Walks" />
+      <PageHead title="Dock Walks" actions={tabs} />
 
       {inProgress.map((w) => {
         const n = w.entries.filter((e) => e.occupancy).length;

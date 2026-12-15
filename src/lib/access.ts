@@ -4,6 +4,8 @@ import type { Staff } from "../data/types";
  * What each person can open. Access is stored per user as a list of page paths.
  * Dashboard is always available. Settings is only for managers.
  * "Edit map" opens the layout editor; managers grant it like any page.
+ * The database enforces the same rules (supabase/migrations/0003: all_pages, role_default_pages,
+ * staff_can_write); tests/db.test.mjs fails if the two lists drift apart.
  */
 
 export interface AccessPage { key: string; label: string }
@@ -27,18 +29,26 @@ export const ACCESS_MODULES: AccessModule[] = [
     ],
   },
   {
+    key: "reservations", label: "Reservations",
+    pages: [
+      { key: "/reservations", label: "Reservations" },
+    ],
+  },
+  {
     key: "customers", label: "Members",
     pages: [
       { key: "/customers", label: "Members" },
       { key: "/customers/boats", label: "Boats" },
+      { key: "/customers/documents", label: "Documents" },
       { key: "/customers/leads", label: "Leads" },
       { key: "/customers/member-page", label: "Member Page" },
     ],
   },
   {
-    key: "reservations", label: "Reservations",
+    key: "service", label: "Service",
     pages: [
-      { key: "/reservations", label: "Reservations" },
+      { key: "/service", label: "Work Orders" },
+      { key: "/service/hours", label: "Hours" },
     ],
   },
   { key: "reports", label: "Reports", pages: [{ key: "/reports", label: "Reports" }] },
@@ -51,15 +61,31 @@ export const ROLE_DEFAULTS: Record<Staff["role"], string[]> = {
   Office: ALL_PAGES.filter((p) => p !== EDIT_MAP),
   Dockhand: [
     "/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/review",
-    "/marina/contacts", "/customers", "/customers/boats",
+    "/marina/contacts", "/customers", "/customers/boats", "/service",
     "/reservations",
   ],
-  Maintenance: ["/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/review", "/marina/contacts"],
+  Maintenance: ["/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/review", "/marina/contacts", "/service", "/service/hours"],
 };
 
 const MOVED: Record<string, string> = { "/marina/customer-reports": "/marina/review", "/customers/contacts": "/marina/contacts" };
 
 export const isManager = (s?: Staff) => s?.role === "Manager";
+
+/**
+ * Which pages let someone change each kind of record from its details panel.
+ * Mirrors staff_can_write in the database; people without one of these still see the record, read only.
+ */
+export const EDIT_PAGES: Record<string, string[]> = {
+  customer: ["/customers"],
+  boat: ["/customers", "/customers/boats"],
+  reservation: ["/reservations"],
+  task: ["/marina/tasks", "/marina/review", "/marina/dock-walks", "/service"],
+  report: ["/marina/review", "/marina/tasks", "/service"],
+  lead: ["/customers/leads"],
+  floatplan: ["/marina/float-plans"],
+  document: ["/customers", "/customers/documents"],
+  contact: ["/marina/contacts"],
+};
 
 export function allowedPages(s?: Staff): string[] {
   if (!s) return [];

@@ -10,6 +10,8 @@ import { BoatsPage, ContactsPage, CustomersPage, LeadsPage, MemberPage } from ".
 import DocksSlipsPage from "./pages/DocksSlips";
 import { ReservationsPage } from "./pages/Reservations";
 import ReportsPage from "./pages/Reports";
+import { DocumentsPage } from "./pages/Documents";
+import { HoursPage, WorkOrderPage, WorkOrdersPage } from "./pages/Service";
 import FloatPlansPage from "./pages/FloatPlans";
 import LayoutEditor from "./pages/LayoutEditor";
 import Landing from "./pages/public/Landing";
@@ -18,7 +20,9 @@ import Login, { ForgotPassword, Join, ResetPassword } from "./pages/public/Login
 import { CloudGate, Splash } from "./components/CloudGate";
 import { isCloud } from "./lib/supabase";
 import { useSession } from "./lib/auth";
-import { SettingsMarina, SettingsPreferences, SettingsUsers } from "./pages/Settings";
+import { SettingsMarina, SettingsPreferences, SettingsRates, SettingsUsers } from "./pages/Settings";
+import MemberApp from "./member/MemberApp";
+import { MemberLogin, MemberSignup } from "./member/MemberAuth";
 
 export default function App() {
   return (
@@ -31,6 +35,9 @@ export default function App() {
           <Route path="reset-password" element={<ResetPassword />} />
           <Route path="join" element={<Join />} />
           <Route path="m/:code" element={<CustomerPage />} />
+          <Route path="member/login" element={<MemberLogin />} />
+          <Route path="member/signup" element={<MemberSignup />} />
+          <Route path="member/*" element={<MemberApp />} />
           <Route element={<RequireSession />}>
           <Route path="marina/map/edit" element={<LayoutEditor />} />
           <Route path="settings/layout/edit" element={<OldEditorLink />} />
@@ -54,9 +61,13 @@ export default function App() {
             <Route path="customers" element={<CustomersPage />} />
             <Route path="customers/boats" element={<BoatsPage />} />
             <Route path="customers/leads" element={<LeadsPage />} />
+            <Route path="customers/documents" element={<DocumentsPage />} />
             <Route path="marina/contacts" element={<ContactsPage />} />
             <Route path="customers/contacts" element={<Navigate to="/marina/contacts" replace />} />
             <Route path="customers/member-page" element={<MemberPage />} />
+            <Route path="service" element={<WorkOrdersPage />} />
+            <Route path="service/hours" element={<HoursPage />} />
+            <Route path="service/:id" element={<WorkOrderPage />} />
             <Route path="reservations" element={<ReservationsPage />} />
             <Route path="reservations/arrivals" element={<Navigate to="/reservations" replace />} />
             <Route path="reservations/departures" element={<Navigate to="/reservations?view=here" replace />} />
@@ -65,6 +76,7 @@ export default function App() {
             <Route path="settings" element={<SettingsMarina />} />
             <Route path="settings/users" element={<SettingsUsers />} />
             <Route path="settings/preferences" element={<SettingsPreferences />} />
+            <Route path="settings/rates" element={<SettingsRates />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
           </Route>

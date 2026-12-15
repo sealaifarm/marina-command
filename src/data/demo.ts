@@ -21,6 +21,8 @@ import type {
 } from "./types";
 import { addDays, isoAt, today } from "../lib/date";
 import { defaultNumbering, shapeDock, shapeMarina } from "../lib/layout";
+import { defaultRates } from "../lib/rates";
+import { demoExtras } from "./demoExtra";
 
 export const DEMO_PREFIX = "demo-";
 export const DEMO_DOCK_IDS = ["A", "B", "C"];
@@ -252,7 +254,7 @@ export function buildDemo(): State {
     };
   };
   const reports: CustomerReport[] = [
-    { ...rep(1, "B-08", "Electrical", "The power pedestal trips every time I turn on the heater.", "New", 0, "07:40"), createdAt: hoursAgo(2) },
+    { ...rep(1, "B-08", "Electrical", "The power pedestal trips every time I turn on the heater.", "Reviewed", 0, "07:40"), createdAt: hoursAgo(2), workOrderId: D("wo1021"), source: "app" },
     rep(2, "C-01", "Dock repair", "The aft cleat on my slip is loose. It moves a lot when the wind picks up.", "Task created", -3, "09:50", D("t2")),
     rep(3, "A-06", "Neighbor boat", "The boat next to me has a fender that came loose and is rubbing my hull.", "New", -1, "16:20"),
     rep(4, null, "Security", "The gate code on the main ramp didn't work last night around 10 PM.", "Reviewed", -1, "06:55", null, { name: "Ben Carter", phone: GUESTS.quicksilver[2] }),
@@ -354,6 +356,9 @@ export function buildDemo(): State {
     act(10, -10, "10:30", "st3", "Checked out Salt Whisper", { slipId: "A-10", reservationId: resv("GT-1051").id }),
   ];
 
+  const base = { customers, boats, slips, docks };
+  const extra = demoExtras(base);
+
   return {
     settings: {
       name: "Golden Tide Marina",
@@ -367,22 +372,51 @@ export function buildDemo(): State {
       areas: [
         { id: D("area1"), text: "Fuel dock", x: 180, y: -265, w: 160, h: 26, color: "blue" },
       ],
+      rates: defaultRates(3.5),
+      requiredDocs: ["Insurance"],
+      insuranceMinimum: 300000,
+      docReminderDays: 30,
+      memberSelfSignup: true,
     },
     docks,
     slips,
     customers,
     boats,
     reservations,
-    tasks,
+    tasks: [...tasks, ...extra.tasks],
     reports,
-    walks,
+    walks: [...walks, ...extra.walks],
     leads,
     contacts,
     staff,
     activity,
     floatPlans,
+    documents: extra.documents,
+    workOrders: extra.workOrders,
     currentUserId: "st1",
     publicCode: "demo",
+    memberLogins: [member("A-02").id, member("A-05").id, member("B-08").id, member("C-07").id],
+  };
+}
+
+/**
+ * A browser that saved the sample before documents, work orders and dock walk history existed:
+ * add them, so every page has something to show.
+ */
+export function upgradeDemo(s: State): State {
+  const out = { ...s, documents: s.documents ?? [], workOrders: s.workOrders ?? [] };
+  if (s.documents !== undefined || !hasDemo(s)) return out;
+  const extra = demoExtras(s);
+  const have = new Set(s.walks.map((w) => w.id));
+  return {
+    ...out,
+    documents: extra.documents,
+    workOrders: extra.workOrders,
+    walks: [...s.walks, ...extra.walks.filter((w) => !have.has(w.id))],
+    tasks: [...s.tasks, ...extra.tasks.filter((t) => !s.tasks.some((x) => x.id === t.id))],
+    reports: s.reports.map((r) => (r.id === D("rp1") && !r.workOrderId ? { ...r, status: "Reviewed", workOrderId: D("wo1021"), source: "app" } : r)),
+    settings: { rates: defaultRates(s.settings.transientRate), requiredDocs: ["Insurance"], insuranceMinimum: 300000, docReminderDays: 30, memberSelfSignup: true, ...s.settings },
+    memberLogins: s.memberLogins ?? s.customers.filter((c) => c.id.startsWith("demo-")).slice(0, 4).map((c) => c.id),
   };
 }
 
@@ -394,7 +428,7 @@ const isDemo = (x: { id: string }) => x.id.startsWith(DEMO_PREFIX);
 
 /** true while any sample record is still in the data */
 export function hasDemo(s: State): boolean {
-  return s.customers.some(isDemo) || s.boats.some(isDemo) || s.reservations.some(isDemo) || s.tasks.some(isDemo) || s.leads.some(isDemo) || s.walks.some(isDemo);
+  return s.customers.some(isDemo) || s.boats.some(isDemo) || s.reservations.some(isDemo) || s.tasks.some(isDemo) || s.leads.some(isDemo) || s.walks.some(isDemo) || (s.workOrders ?? []).some(isDemo);
 }
 
 /**
@@ -428,6 +462,9 @@ export function removeDemo(s: State): State {
     contacts: keep(s.contacts),
     activity: keep(s.activity),
     floatPlans: keep(s.floatPlans ?? []).map((f) => ({ ...f, slipId: slipOk(f.slipId), boatId: f.boatId && boatIds.has(f.boatId) ? f.boatId : null, customerId: f.customerId && custIds.has(f.customerId) ? f.customerId : null })),
+    documents: keep(s.documents ?? []).filter((d) => custIds.has(d.customerId)),
+    workOrders: keep(s.workOrders ?? []).map((w) => ({ ...w, slipId: slipOk(w.slipId), boatId: w.boatId && boatIds.has(w.boatId) ? w.boatId : null, customerId: w.customerId && custIds.has(w.customerId) ? w.customerId : null })),
+    memberLogins: (s.memberLogins ?? []).filter((id) => custIds.has(id)),
   };
 }
 
@@ -494,5 +531,13 @@ export function addDemo(s: State): State {
     contacts: [...s.contacts, ...d.contacts],
     activity: [...d.activity.map((a) => ({ ...a, staffId: who(a.staffId) })), ...s.activity],
     floatPlans: [...(s.floatPlans ?? []), ...d.floatPlans],
+    documents: [...(s.documents ?? []), ...d.documents.map((x) => ({ ...x, reviewedBy: who(x.reviewedBy) }))],
+    workOrders: [...(s.workOrders ?? []), ...d.workOrders.map((w) => ({
+      ...w,
+      assigneeIds: w.assigneeIds.length ? [me] : [],
+      time: w.time.map((t) => ({ ...t, staffId: me })),
+      timers: w.timers.map((t) => ({ ...t, staffId: me })),
+      updates: w.updates.map((u) => ({ ...u, by: who(u.by) })),
+    }))],
   };
 }

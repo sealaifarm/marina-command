@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { CalendarCheck, LogIn, LogOut, Search } from "lucide-react";
+import { CalendarCheck, Calculator, LogIn, LogOut, Search } from "lucide-react";
+import { QuoteModal } from "../components/Quote";
 import { useStore } from "../data/store";
 import type { Reservation } from "../data/types";
 import { byId, fullName, slipFreeFor, resBoat, resGuest } from "../data/selectors";
@@ -123,6 +124,7 @@ export function ReservationsPage() {
     cancelled: (r) => r.status === "Cancelled",
     all: () => true,
   };
+  const [quoting, setQuoting] = useState(false);
   const rows = useMemo(() => {
     const s = q.toLowerCase().trim();
     const list = state.reservations.filter(tests[view]).filter((r) => {
@@ -136,7 +138,8 @@ export function ReservationsPage() {
 
   return (
     <>
-      <PageHead title="Reservations" />
+      <PageHead title="Reservations" actions={<button className="btn" onClick={() => setQuoting(true)}><Calculator />Price a slip</button>} />
+      {quoting && <QuoteModal onClose={() => setQuoting(false)} />}
       <div className="filters">
         {VIEWS.map(([k, l]) => (
           <button key={k} className={`pill ${view === k ? "active" : ""}`} onClick={() => setView(k)}>

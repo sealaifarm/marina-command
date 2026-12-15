@@ -1,15 +1,18 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Check, ClipboardList, Plus } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Camera, Check, ClipboardList, MessageSquareWarning, Wrench } from "lucide-react";
 import { useStore, findingTaskDraft } from "../data/store";
 import { allFindings, byId, type Finding } from "../data/selectors";
 import type { CustomerReport } from "../data/types";
 import { nowISO, relDay, timeAgo } from "../lib/date";
 import { Empty, PageHead, SlipChip } from "../components/ui";
 import { useUI } from "../components/Layout";
-import { LogReport } from "./MarinaWork";
+import { ISSUE_LABEL, workOrderFromReport } from "../components/ReportIssue";
+import { canOpen } from "../lib/access";
+import { STAGE_CLS } from "../lib/service";
 
-const TOPIC: Record<string, string> = { Electrical: "Power", Water: "Water", "Dock repair": "Dock", Security: "Security", "Neighbor boat": "Another boat", Other: "Other" };
+const TOPIC: Record<string, string> = ISSUE_LABEL;
 
 function findingTitle(f: Finding, boatName?: string): string {
   const e = f.entry;
@@ -23,7 +26,7 @@ type Item =
   | { kind: "request"; key: string; at: string; r: CustomerReport; open: boolean }
   | { kind: "finding"; key: string; at: string; f: Finding; open: boolean };
 
-export const requestIsOpen = (r: CustomerReport) => (r.status === "New" || r.status === "Reviewed") && !r.taskId;
+export const requestIsOpen = (r: CustomerReport) => (r.status === "New" || r.status === "Reviewed") && !r.taskId && !r.workOrderId;
 
 /** Everything waiting for a decision: member requests and dock walk findings. */
 export function reviewCount(state: Parameters<typeof allFindings>[0]) {
@@ -31,18 +34,26 @@ export function reviewCount(state: Parameters<typeof allFindings>[0]) {
 }
 
 export default function ReviewPage() {
-  const { state, open, update, updateWalkEntry, toast } = useStore();
+  const { state, open, add, update, log, updateWalkEntry, toast } = useStore();
   const ui = useUI();
+  const navTo = useNavigate();
+  const me = byId(state.staff, state.currentUserId);
+  const canService = canOpen(me, "/service");
+  const toWorkOrder = (r: CustomerReport) => {
+    const id = workOrderFromReport(state, r, state.currentUserId, add, update, log);
+    toast("Work order opened");
+    if (canService) navTo(`/service/${id}`);
+  };
   const [params, setParams] = useSearchParams();
   const type = (params.get("type") === "requests" ? "requests" : params.get("type") === "findings" ? "findings" : "all") as "all" | "requests" | "findings";
   const setType = (t: typeof type) => setParams(t === "all" ? {} : { type: t }, { replace: true });
   const [handled, setHandled] = useState(false);
-  const [logging, setLogging] = useState(false);
 
   const items = useMemo<Item[]>(() => {
     const req: Item[] = state.reports.map((r) => ({ kind: "request", key: `r${r.id}`, at: r.createdAt, r, open: requestIsOpen(r) }));
     const fin: Item[] = allFindings(state).map((f) => ({ kind: "finding", key: `f${f.key}`, at: f.walk.completedAt!, f, open: f.state === "review" }));
-    return [...req, ...fin].sort((a, b) => b.at.localeCompare(a.at));
+    // urgent reports first, then newest
+    return [...req, ...fin].sort((a, b) => Number(b.kind === "request" && !!b.r.urgent && b.open) - Number(a.kind === "request" && !!a.r.urgent && a.open) || b.at.localeCompare(a.at));
   }, [state]);
 
   const pending = items.filter((i) => i.open);
@@ -69,10 +80,9 @@ export default function ReviewPage() {
 
   return (
     <>
-      <PageHead title="Review"
-        actions={<button className="btn" onClick={() => setLogging(true)}><Plus />Log a member request</button>} />
+      <PageHead title="Review" actions={<button className="btn" onClick={() => ui.reportIssue()}><MessageSquareWarning />Report an issue</button>} />
       <div className="filters">
-        {([["all", "All"], ["requests", "Member Requests"], ["findings", "Findings"]] as const).map(([k, l]) => (
+        {([["all", "All"], ["requests", "Reports"], ["findings", "Dock walk findings"]] as const).map(([k, l]) => (
           <button key={k} className={`pill ${type === k ? "active" : ""}`} onClick={() => setType(k)}>{l} <span className="count">{count(k)}</span></button>
         ))}
         <span className="spacer" />
@@ -87,19 +97,24 @@ export default function ReviewPage() {
             if (i.kind === "request") {
               const r = i.r;
               const task = byId(state.tasks, r.taskId);
+              const wo = byId(state.workOrders, r.workOrderId);
+              const who = r.source === "staff" ? "Staff report" : r.source === "app" ? "From the member app" : "Member request";
               return (
                 <div key={i.key} className="obs-row fp-row" onClick={() => open({ type: "report", id: r.id })}>
                   {r.slipId ? <SlipChip slipId={r.slipId} /> : <span className="slip-chip empty">{r.dockId ? `Dock ${r.dockId}` : "Marina"}</span>}
                   <div className="grow">
                     <div className="obs-title">{r.message}</div>
-                    <div className="small muted"><span className="review-kind">Member request</span> · {TOPIC[r.category] ?? r.category} · {r.reporterName} · {timeAgo(r.createdAt)}</div>
+                    <div className="small muted">{r.urgent && i.open && <span className="status-pill sp-red" style={{ marginRight: 6 }}>Urgent</span>}<span className="review-kind">{who}</span> · {TOPIC[r.category] ?? r.category} · {r.reporterName} · {timeAgo(r.createdAt)}{r.photo && <> · <Camera className="inline-ic" />Photo</>}</div>
                   </div>
                   <div className="obs-act" onClick={(e) => e.stopPropagation()}>
                     {i.open ? (
                       <>
                         <button className="btn sm ghost" onClick={() => noAction(i)}>No action needed</button>
-                        <button className="btn sm primary" onClick={() => taskFromRequest(r)}><ClipboardList />Create task</button>
+                        <button className={`btn sm ${r.customerId || r.category === "Neighbor boat" ? "" : "primary"}`} onClick={() => taskFromRequest(r)}><ClipboardList />Create task</button>
+                        <button className={`btn sm ${r.customerId || r.category === "Neighbor boat" ? "primary" : ""}`} onClick={() => toWorkOrder(r)}><Wrench />Work order</button>
                       </>
+                    ) : wo ? (
+                      <button className="status-btn" onClick={() => canService && navTo(`/service/${wo.id}`)}><span className={`status-pill ${STAGE_CLS[wo.stage]}`}>{wo.number} · {wo.stage}</span></button>
                     ) : task ? (
                       <button className="status-btn" onClick={() => open({ type: "task", id: task.id })}><span className={`status-pill ${task.status === "Done" ? "sp-green" : task.status === "In progress" ? "sp-amber" : "sp-blue"}`}>{task.status === "Done" ? "Task done" : task.status === "In progress" ? "Task in progress" : "Task to do"}</span></button>
                     ) : (
@@ -137,7 +152,6 @@ export default function ReviewPage() {
           })}
         </div>
       )}
-      {logging && <LogReport onClose={() => setLogging(false)} />}
     </>
   );
 }

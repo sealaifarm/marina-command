@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Field, Modal } from "./ui";
+import { MemberPicker } from "./MemberPicker";
 
 export interface FieldDef {
   key: string;
   label: string;
-  type?: "text" | "number" | "select" | "date" | "textarea" | "email" | "tel" | "time";
+  type?: "text" | "number" | "select" | "member" | "date" | "textarea" | "email" | "tel" | "time";
   options?: { value: string; label: string }[];
   span?: boolean;
   unit?: string;
@@ -55,7 +56,9 @@ export function EditModal<T extends Record<string, unknown>>({
           const val = v[f.key];
           const err = tried && missing.includes(f);
           let input: JSX.Element;
-          if (f.type === "select") {
+          if (f.type === "member") {
+            input = <MemberPicker value={String(val ?? "")} onChange={(id) => set(f.key, id)} />;
+          } else if (f.type === "select") {
             input = (
               <select value={String(val ?? "")} onChange={(e) => set(f.key, e.target.value)}>
                 {f.options!.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}

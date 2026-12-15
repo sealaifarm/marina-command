@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  Anchor, BarChart3, CalendarCheck, Check, ChevronDown, LayoutDashboard, LogOut, Menu, Plus, Search, Settings, Users,
+  Anchor, BarChart3, CalendarCheck, Check, ChevronDown, LayoutDashboard, LogOut, Menu, Plus, Search, Settings, Users, Wrench,
 } from "lucide-react";
 import { useStore } from "../data/store";
 import { reviewCount } from "../pages/Review";
@@ -14,6 +14,10 @@ import { GlobalSearch } from "./GlobalSearch";
 import { EntityDrawer } from "./EntityDrawer";
 import { ReservationForm, type ResPrefill } from "./ReservationForm";
 import { TaskForm, type TaskPrefill } from "./TaskForm";
+import { ReportIssueModal } from "./ReportIssue";
+import { WorkOrderForm } from "./WorkOrderForm";
+import type { WOPrefill } from "../lib/service";
+import { isOpenWO } from "../lib/service";
 
 interface NavSub { to: string; label: string; badge?: number; soft?: boolean }
 interface NavModule { key: string; label: string; icon: JSX.Element; to: string; subs?: NavSub[] }
@@ -21,8 +25,10 @@ interface NavModule { key: string; label: string; icon: JSX.Element; to: string;
 interface UI {
   newReservation: (p?: ResPrefill) => void;
   newTask: (p?: TaskPrefill) => void;
+  reportIssue: (slipId?: string | null) => void;
+  newWorkOrder: (p?: WOPrefill) => void;
 }
-const UICtx = createContext<UI>({ newReservation: () => {}, newTask: () => {} });
+const UICtx = createContext<UI>({ newReservation: () => {}, newTask: () => {}, reportIssue: () => {}, newWorkOrder: () => {} });
 export const useUI = () => useContext(UICtx);
 
 export function Layout() {
@@ -33,9 +39,13 @@ export function Layout() {
   const [mobileSearch, setMobileSearch] = useState(false);
   const [resForm, setResForm] = useState<ResPrefill | null>(null);
   const [taskForm, setTaskForm] = useState<TaskPrefill | null>(null);
+  const [reporting, setReporting] = useState<{ slipId?: string | null } | null>(null);
+  const [woForm, setWoForm] = useState<WOPrefill | null>(null);
   const t = today();
 
   const overdueFloat = state.floatPlans.filter((f) => f.status === "Out" && new Date(f.returnBy).getTime() < Date.now()).length;
+  const woNew = state.workOrders.filter((w) => isOpenWO(w) && w.stage === "Requested").length;
+  const docsToReview = state.documents.filter((d) => d.status === "Pending review" && !d.archived).length;
   const myOpenTasks = state.tasks.filter((x) => x.status !== "Done" && x.due && x.due <= t).length;
 
   const modules: NavModule[] = [
@@ -52,22 +62,31 @@ export function Layout() {
         { to: "/marina/contacts", label: "Contacts" },
       ],
     },
+    { key: "reservations", label: "Reservations", icon: <CalendarCheck />, to: "/reservations" },
     {
       key: "customers", label: "Members", icon: <Users />, to: "/customers",
       subs: [
         { to: "/customers", label: "Members" },
         { to: "/customers/boats", label: "Boats" },
+        { to: "/customers/documents", label: "Documents", badge: docsToReview },
         { to: "/customers/leads", label: "Leads" },
         { to: "/customers/member-page", label: "Member Page" },
       ],
     },
-    { key: "reservations", label: "Reservations", icon: <CalendarCheck />, to: "/reservations" },
+    {
+      key: "service", label: "Service", icon: <Wrench />, to: "/service",
+      subs: [
+        { to: "/service", label: "Work Orders", badge: woNew, soft: true },
+        { to: "/service/hours", label: "Hours" },
+      ],
+    },
     { key: "reports", label: "Reports", icon: <BarChart3 />, to: "/reports" },
     {
       key: "settings", label: "Settings", icon: <Settings />, to: "/settings",
       subs: [
         { to: "/settings", label: "Marina" },
         { to: "/settings/users", label: "Users & Access" },
+        { to: "/settings/rates", label: "Rates" },
         { to: "/settings/preferences", label: "Preferences" },
       ],
     },
@@ -90,7 +109,10 @@ export function Layout() {
     setNavOpen(false);
   }, [activeKey, loc.pathname]);
 
-  const ui = useMemo<UI>(() => ({ newReservation: (p) => setResForm(p ?? {}), newTask: (p) => setTaskForm(p ?? {}) }), []);
+  const ui = useMemo<UI>(() => ({
+    newReservation: (p) => setResForm(p ?? {}), newTask: (p) => setTaskForm(p ?? {}),
+    reportIssue: (slipId) => setReporting({ slipId }), newWorkOrder: (p) => setWoForm(p ?? {}),
+  }), []);
   const isMap = loc.pathname.startsWith("/marina/map");
 
   return (
@@ -160,6 +182,12 @@ export function Layout() {
                   <button className="icon-btn show-mobile new-res-mobile" onClick={() => ui.newReservation()} aria-label="New reservation"><Plus /></button>
                 </>
               )}
+              {activeKey === "service" && (
+                <>
+                  <button className="btn primary hide-mobile" onClick={() => ui.newWorkOrder()}><Plus /> New Work Order</button>
+                  <button className="icon-btn show-mobile new-res-mobile" onClick={() => ui.newWorkOrder()} aria-label="New work order"><Plus /></button>
+                </>
+              )}
               <UserMenu name={me?.name ?? ""} role={me?.role ?? ""} manager={isManager(me)} />
             </div>
           </header>
@@ -172,6 +200,8 @@ export function Layout() {
       <EntityDrawer />
       {resForm && <ReservationForm prefill={resForm} onClose={() => setResForm(null)} />}
       {taskForm && <TaskForm prefill={taskForm} onClose={() => setTaskForm(null)} />}
+      {reporting && <ReportIssueModal slipId={reporting.slipId} onClose={() => setReporting(null)} />}
+      {woForm && <WorkOrderForm prefill={woForm} onClose={() => setWoForm(null)} />}
 
       <div className="toasts">
         {toasts.map((t) => (

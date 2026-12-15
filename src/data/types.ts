@@ -129,6 +129,9 @@ export interface Customer {
   notes: string;
   /** secret for this customer's personal QR code */
   portalToken?: string;
+  /** someone to call in an emergency; members keep this up to date in their app */
+  emergencyName?: string;
+  emergencyPhone?: string;
 }
 
 export interface Boat {
@@ -167,6 +170,9 @@ export interface Reservation {
   eta: string; // "14:00"
   status: ReservationStatus;
   rate: number; // per ft per night
+  /** price from the marina's rate card when it was booked (older reservations: rate x length x nights) */
+  total?: number;
+  multihull?: boolean;
   notes: string;
   createdAt: string;
 }
@@ -191,6 +197,7 @@ export interface Task {
 }
 
 export type ReportStatus = "New" | "Reviewed" | "Task created" | "Resolved";
+export type ReportCategory = "Electrical" | "Water" | "Dock repair" | "Security" | "Neighbor boat" | "Facilities" | "Safety" | "Other";
 
 export interface CustomerReport {
   id: string;
@@ -198,15 +205,118 @@ export interface CustomerReport {
   reporterName: string;
   slipId: string | null;
   dockId: string | null;
-  category: "Electrical" | "Water" | "Dock repair" | "Security" | "Neighbor boat" | "Other";
+  category: ReportCategory;
   message: string;
   status: ReportStatus;
   taskId: string | null;
   createdAt: string;
   /** contact phone left on the customer page */
   phone?: string;
-  /** "page" when sent from the customer QR page */
-  source?: "page" | "staff";
+  /** "page": the QR page; "app": a member's own login; "staff": reported by someone on staff */
+  source?: "page" | "staff" | "app";
+  /** staff member who reported it (source "staff") */
+  staffId?: string | null;
+  /** a photo in file storage */
+  photo?: string | null;
+  /** work order created from this request */
+  workOrderId?: string | null;
+  /** how soon it needs attention, when reported by staff */
+  urgent?: boolean;
+}
+
+/* ---------- Documents ---------- */
+export type DocKind = "Insurance" | "Registration" | "Photo ID" | "Other";
+export type DocStatus = "Pending review" | "Approved" | "Rejected";
+
+export interface MemberDocument {
+  id: string;
+  customerId: string;
+  boatId: string | null;
+  kind: DocKind;
+  title: string;
+  fileName: string;
+  /** where the file is kept (cloud: storage path; demo: this browser) */
+  path: string;
+  size: number;
+  mime: string;
+  /** last day the document is valid (ISO date) */
+  expiresOn: string | null;
+  /** insurance details, read off the certificate */
+  carrier?: string;
+  policyNumber?: string;
+  /** liability coverage, $ */
+  liability?: number | null;
+  status: DocStatus;
+  /** why it was sent back, shown to the member */
+  reviewNote: string;
+  uploadedBy: "member" | "staff";
+  uploadedAt: string;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  /** expiry reminders already sent ("30", "7", "0", "expired") */
+  reminders?: string[];
+  /** replaced by a newer document of the same kind */
+  archived?: boolean;
+}
+
+/* ---------- Service ---------- */
+export const WO_STAGES = ["Requested", "Approved", "Scheduled", "In progress", "Ready", "Complete"] as const;
+export type WOStage = (typeof WO_STAGES)[number];
+
+export interface WOPart { id: string; name: string; qty: number; unitPrice: number }
+export interface WOCheck { id: string; text: string; done: boolean }
+export interface TimeEntry { id: string; staffId: string; date: string; hours: number; note: string; billable: boolean }
+export interface WOUpdate {
+  id: string;
+  at: string;
+  /** staff member, or null for the member or the system */
+  by: string | null;
+  byMember?: boolean;
+  kind: "created" | "stage" | "note" | "approval" | "estimate" | "hold";
+  text: string;
+  stage?: WOStage | null;
+  /** set by the server once the member was emailed about it */
+  emailedAt?: string;
+  /** shown to the member in their app (and emailed when they get emails) */
+  shared: boolean;
+}
+export interface WOQuote { hours: number; laborRate: number; parts: number; total: number; sentAt: string; note: string }
+
+export interface WorkOrder {
+  id: string;
+  number: string;
+  title: string;
+  /** what's being done; members see it */
+  description: string;
+  customerId: string | null;
+  boatId: string | null;
+  slipId: string | null;
+  reportId: string | null;
+  stage: WOStage;
+  /** why work is paused (waiting on parts, weather…), or null */
+  onHold: string | null;
+  priority: Priority;
+  assigneeIds: string[];
+  scheduledFor: string | null;
+  dueBy: string | null;
+  estimateHours: number | null;
+  /** $ per hour, from the marina's rates when the work order was made */
+  laborRate: number;
+  parts: WOPart[];
+  checklist: WOCheck[];
+  time: TimeEntry[];
+  /** running timers, one per person */
+  timers: { staffId: string; startedAt: string }[];
+  /** the estimate sent to the member */
+  quote: WOQuote | null;
+  approval: { state: "not-needed" | "waiting" | "approved" | "declined"; at: string | null; note: string; by?: string };
+  updates: WOUpdate[];
+  photo?: string | null;
+  source: "staff" | "member" | "report";
+  /** staff-only notes */
+  notes?: string;
+  createdAt: string;
+  completedAt: string | null;
 }
 
 export type IssueKind = "Shore power" | "Lines" | "Fenders" | "Water" | "Dock damage" | "Boat condition" | "Other";
@@ -316,6 +426,32 @@ export interface MapArea {
   color?: "gray" | "blue" | "green" | "amber" | "red";
 }
 
+/** What the marina charges, used by the price estimator and new reservations. All $. */
+export interface RateCard {
+  /** per foot of boat length */
+  nightly: number;
+  weekly: number;
+  monthly: number;
+  seasonal: number;
+  annual: number;
+  /** months in the season, for display ("May to October") */
+  seasonLabel: string;
+  /** boats shorter than this pay for this length */
+  minLength: number;
+  /** extra per night for shore power */
+  power30: number;
+  power50: number;
+  power100: number;
+  /** % extra for catamarans and other wide boats */
+  multihullPct: number;
+  /** % sales or occupancy tax added to the total (0 = none) */
+  taxPct: number;
+  /** stays of 7+ nights use the weekly rate, 28+ the monthly rate */
+  longStayDiscounts: boolean;
+  /** $ per hour for service work */
+  laborRate: number;
+}
+
 export interface MarinaSettings {
   name: string;
   address: string;
@@ -327,6 +463,18 @@ export interface MarinaSettings {
   walkReminderDays: number;
   /** text boxes drawn on the marina layout */
   areas?: MapArea[];
+  /** rate card; missing until a manager saves rates (defaults from transientRate) */
+  rates?: RateCard;
+  /** documents every slip holder must keep on file */
+  requiredDocs?: DocKind[];
+  /** older setting, read when requiredDocs isn't set: insurance required */
+  requireInsurance?: boolean;
+  /** minimum liability coverage, $ (0 = no minimum) */
+  insuranceMinimum?: number;
+  /** remind members this many days before a document expires */
+  docReminderDays?: number;
+  /** members can create their own login with the email the marina has on file */
+  memberSelfSignup?: boolean;
 }
 
 export interface State {
@@ -344,9 +492,13 @@ export interface State {
   staff: Staff[];
   activity: ActivityItem[];
   floatPlans: FloatPlan[];
+  documents: MemberDocument[];
+  workOrders: WorkOrder[];
   currentUserId: string;
   /** code in the customer page link (/m/:code) */
   publicCode?: string;
+  /** members (customer ids) who have their own login; not a record, loaded with the marina */
+  memberLogins?: string[];
 }
 
 export type EntityRef =
@@ -358,4 +510,5 @@ export type EntityRef =
   | { type: "report"; id: string }
   | { type: "lead"; id: string }
   | { type: "contact"; id: string }
-  | { type: "floatplan"; id: string };
+  | { type: "floatplan"; id: string }
+  | { type: "document"; id: string };
