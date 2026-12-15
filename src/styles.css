@@ -1268,3 +1268,19 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
 .wo-estimate .unit input { padding-right: 30px; }
 .field .file-drop { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 13.5px; color: var(--ink-muted); margin: 0; }
 .wo-estimate label .unit span { text-transform: none; letter-spacing: 0; }
+
+/* ---------- rates and quotes ---------- */
+.rates-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
+.rates-preview { position: sticky; top: 84px; }
+@media (max-width: 1100px) { .rates-layout { grid-template-columns: 1fr; } .rates-preview { position: static; } }
+.rate-example { display: flex; justify-content: space-between; gap: 10px; padding: 11px 0; border-top: 1px solid var(--border-soft); font-size: 14px; }
+.rate-example span { color: var(--ink-muted); }
+.price-box { background: var(--gray-soft); border-radius: 16px; padding: 16px 18px; }
+.price-box.empty { color: var(--ink-muted); font-size: 13.5px; text-align: center; padding: 22px; }
+.price-lines { display: flex; flex-direction: column; gap: 10px; }
+.price-lines > div { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; }
+.price-lines small { display: block; font-size: 12px; color: var(--ink-faint); margin-top: 2px; }
+.price-total { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; font-size: 13.5px; color: var(--ink-muted); }
+.price-total b { font-size: 22px; color: var(--ink); letter-spacing: -.3px; }
+.check-row { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; margin-top: 12px; cursor: pointer; }
+.check-row input { width: 16px; height: 16px; accent-color: var(--ink); }

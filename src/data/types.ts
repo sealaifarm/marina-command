@@ -170,6 +170,9 @@ export interface Reservation {
   eta: string; // "14:00"
   status: ReservationStatus;
   rate: number; // per ft per night
+  /** price from the marina's rate card when it was booked (older reservations: rate x length x nights) */
+  total?: number;
+  multihull?: boolean;
   notes: string;
   createdAt: string;
 }

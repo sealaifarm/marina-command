@@ -3,9 +3,11 @@ import { AlertTriangle, Sailboat, User } from "lucide-react";
 import { useStore, uid } from "../data/store";
 import type { Power, Reservation } from "../data/types";
 import { byId, fullName, resBoat, resGuest } from "../data/selectors";
-import { addDays, nowISO, today } from "../lib/date";
+import { addDays, nights, nowISO, today } from "../lib/date";
+import { estimate, ratesOf } from "../lib/rates";
 import { evaluateSlip } from "../lib/recommend";
 import { Field, Modal } from "./ui";
+import { PriceBox } from "./Quote";
 import { SlipChooser, useSlipMatches } from "./SlipPicker";
 
 export interface ResPrefill {
@@ -51,7 +53,13 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
   const matches = useSlipMatches(spec, arrival, departure, editing?.id);
   const chosenSlip = byId(state.slips, slipId);
   const chosenEval = chosenSlip && spec ? evaluateSlip(state, chosenSlip, spec, arrival, departure, editing?.id) : null;
-  const rate = editing?.rate ?? state.settings.transientRate;
+  const card = ratesOf(state.settings);
+  const rate = editing?.rate ?? card.nightly;
+  const [multihull, setMultihull] = useState(editing?.multihull ?? false);
+  const stayNights = departure > arrival ? nights(arrival, departure) : 0;
+  const quote = spec && stayNights ? estimate(card, { term: "stay", length: spec.length, nights: stayNights, power: spec.power, multihull }) : null;
+  // a reservation made before rate cards keeps its old per-foot price
+  const keepOld = !!editing && editing.total == null;
 
   const guestOk = !!editing || !!(guest.firstName.trim() && guest.lastName.trim());
   const boatOk = !!editing || !!(newBoat.name.trim() && spec);
@@ -62,7 +70,7 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
     setTried(true);
     if (!canSave) return;
     if (editing) {
-      update("reservations", editing.id, { arrival, departure, eta, slipId, notes });
+      update("reservations", editing.id, { arrival, departure, eta, slipId, notes, ...(quote && !keepOld ? { total: quote.total, multihull } : {}) });
       log(`Updated reservation ${editing.code}`, { reservationId: editing.id, customerId: editing.customerId, boatId: editing.boatId, slipId });
       toast("Reservation updated");
       onClose();
@@ -80,7 +88,7 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
     const res: Reservation = {
       id: uid("r"), code: `GT-${maxCode + 1}`, customerId: member?.id ?? "", boatId: memberBoat?.id ?? "",
       guest: member ? undefined : guestInfo, boatInfo: memberBoat ? undefined : boatInfo,
-      slipId, arrival, departure, eta, status, rate, notes, createdAt: nowISO(),
+      slipId, arrival, departure, eta, status, rate, notes, createdAt: nowISO(), total: quote?.total, multihull,
     };
     add("reservations", res);
     log(`New reservation for ${boatInfo.name}${slipId ? ` in ${slipId}` : ""}`, { reservationId: res.id, customerId: res.customerId || null, boatId: res.boatId || null, slipId });
@@ -160,6 +168,16 @@ export function ReservationForm({ prefill, onClose }: { prefill: ResPrefill; onC
           </>
         )}
       </div>
+
+      {quote && !keepOld && (
+        <div className="form-section">
+          <h3>Price</h3>
+          <PriceBox quote={quote} nights={stayNights} taxPct={card.taxPct} />
+          {card.multihullPct > 0 && (
+            <label className="check-row"><input type="checkbox" checked={multihull} onChange={(e) => setMultihull(e.target.checked)} />Multihull (adds {card.multihullPct}% to the slip fee)</label>
+          )}
+        </div>
+      )}
 
       <div className="form-section">
         <Field label="Notes"><textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Requests, arrival details…" style={{ minHeight: 60 }} /></Field>

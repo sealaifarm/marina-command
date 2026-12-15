@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Check, Lock, Plus } from "lucide-react";
 import { useStore, uid } from "../data/store";
-import type { Staff } from "../data/types";
+import type { RateCard, Staff } from "../data/types";
+import { estimate, ratesOf } from "../lib/rates";
+import { usd } from "../components/Quote";
 import { Avatar, Confirm, Field, Modal, PageHead, Pill } from "../components/ui";
 import { hasDemo, isEmptyMarina } from "../data/demo";
 import { isCloud } from "../lib/supabase";
@@ -103,6 +106,7 @@ export function SettingsPreferences() {
       <div className="card card-pad settings-card">
         <div className="form-section">
           <h3>Reservations</h3>
+          <p className="small muted" style={{ margin: "-4px 0 14px" }}>Prices are set on the <Link to="/settings/rates" className="link" style={{ fontSize: "inherit" }}>Rates</Link> page.</p>
           <div className="form-grid three">
             <Field label="Check-in time"><input type="time" value={v.checkInTime} onChange={(e) => setV({ ...v, checkInTime: e.target.value })} /></Field>
             <Field label="Check-out time"><input type="time" value={v.checkOutTime} onChange={(e) => setV({ ...v, checkOutTime: e.target.value })} /></Field>
@@ -313,5 +317,106 @@ function UserEditor({ user, isSelf, onClose, onSave, onToggleActive, invite }: {
         </div>
       </div>
     </Modal>
+  );
+}
+
+/* ================= RATES ================= */
+type RateDraft = Record<Exclude<keyof RateCard, "seasonLabel" | "longStayDiscounts">, string> & { seasonLabel: string; longStayDiscounts: boolean };
+const toDraft = (c: RateCard): RateDraft => {
+  const out = {} as Record<string, string | boolean>;
+  for (const [k, v] of Object.entries(c)) out[k] = typeof v === "number" ? String(v) : v;
+  return out as RateDraft;
+};
+const fromDraft = (d: RateDraft): RateCard => {
+  const out = {} as Record<string, string | number | boolean>;
+  for (const [k, v] of Object.entries(d)) out[k] = typeof v === "string" && k !== "seasonLabel" ? Math.max(0, Math.round((Number(v) || 0) * 100) / 100) : v;
+  return out as unknown as RateCard;
+};
+
+/** Each marina's own prices: they price new reservations, the quick quote and work order labor. */
+export function SettingsRates() {
+  const { state, setSettings, toast } = useStore();
+  const saved = ratesOf(state.settings);
+  const [d, setD] = useState<RateDraft>(() => toDraft(saved));
+  const card = fromDraft(d);
+  const dirty = JSON.stringify(card) !== JSON.stringify(saved) || !state.settings.rates;
+  const [len, setLen] = useState("34");
+  const [nights, setNights] = useState("3");
+  const L = parseFloat(len) || 0;
+  const N = Math.max(1, Math.round(Number(nights) || 1));
+
+  const num = (k: keyof RateDraft, label: string, unit: string, hint?: string) => (
+    <Field label={label} hint={hint}>
+      <div className="unit"><input inputMode="decimal" value={d[k] as string} onChange={(e) => setD({ ...d, [k]: e.target.value.replace(/[^\d.]/g, "") })} /><span>{unit}</span></div>
+    </Field>
+  );
+
+  const examples: { label: string; q: ReturnType<typeof estimate> }[] = L ? [
+    { label: `${N} night${N === 1 ? "" : "s"}`, q: estimate(card, { term: "stay", length: L, nights: N, power: "30A" }) },
+    { label: "One month", q: estimate(card, { term: "monthly", length: L, months: 1, power: "30A" }) },
+    { label: `Season (${card.seasonLabel || "season"})`, q: estimate(card, { term: "seasonal", length: L }) },
+    { label: "Annual slip", q: estimate(card, { term: "annual", length: L }) },
+  ] : [];
+
+  return (
+    <>
+      <PageHead title="Rates" sub="Used for new reservations, quotes and service labor. Changing them doesn't change reservations already made." />
+      <div className="rates-layout">
+        <div className="card card-pad settings-card">
+          <div className="form-section">
+            <h3>Visiting boats</h3>
+            <div className="form-grid three">
+              {num("nightly", "Per night", "$/ft")}
+              {num("weekly", "Per week", "$/ft", "Used when it's cheaper than nights")}
+              {num("monthly", "Per month", "$/ft")}
+            </div>
+            <div className="access-list" style={{ marginTop: 16 }}>
+              <div className="access-row">
+                <div className="grow"><div className="cell-main">Weekly and monthly prices for longer stays</div><div className="small muted">A 9-night stay is priced as a week plus 2 nights, if that's cheaper.</div></div>
+                <button type="button" role="switch" aria-checked={d.longStayDiscounts} aria-label="Weekly and monthly prices" className={`switch ${d.longStayDiscounts ? "on" : ""}`} onClick={() => setD({ ...d, longStayDiscounts: !d.longStayDiscounts })}><span /></button>
+              </div>
+            </div>
+          </div>
+          <div className="form-section">
+            <h3>Slip holders</h3>
+            <div className="form-grid three">
+              {num("seasonal", "Season", "$/ft")}
+              <Field label="Season runs"><input value={d.seasonLabel} onChange={(e) => setD({ ...d, seasonLabel: e.target.value })} placeholder="May to October" /></Field>
+              {num("annual", "Annual", "$/ft")}
+            </div>
+          </div>
+          <div className="form-section">
+            <h3>Shore power, per night</h3>
+            <div className="form-grid three">
+              {num("power30", "30 amp", "$")}
+              {num("power50", "50 amp", "$")}
+              {num("power100", "100 amp", "$")}
+            </div>
+          </div>
+          <div className="form-section">
+            <h3>Other</h3>
+            <div className="form-grid three">
+              {num("minLength", "Minimum length", "ft", "Smaller boats pay for this length")}
+              {num("multihullPct", "Multihull extra", "%", "Added to the slip fee")}
+              {num("taxPct", "Tax", "%")}
+              {num("laborRate", "Service labor", "$/h", "For new work orders")}
+            </div>
+          </div>
+          <SaveBar dirty={dirty} onReset={() => setD(toDraft(saved))} onSave={() => { setSettings({ rates: card, transientRate: card.nightly }); toast("Rates saved"); }} />
+        </div>
+
+        <div className="card card-pad rates-preview">
+          <h3 className="card-h3">See what a boat pays</h3>
+          <div className="form-grid" style={{ gridTemplateColumns: "1fr 1fr", marginBottom: 16 }}>
+            <Field label="Boat length"><div className="unit"><input inputMode="decimal" value={len} onChange={(e) => setLen(e.target.value)} /><span>ft</span></div></Field>
+            <Field label="Nights"><input inputMode="numeric" value={nights} onChange={(e) => setNights(e.target.value)} /></Field>
+          </div>
+          {examples.length === 0 ? <div className="empty-inline">Enter a length.</div> : examples.map((x) => (
+            <div key={x.label} className="rate-example"><span>{x.label}</span><b>{usd(x.q.total)}</b></div>
+          ))}
+          <p className="small muted" style={{ marginTop: 12 }}>Nights and month include 30 amp power. Prices update as you type, before you save.</p>
+        </div>
+      </div>
+    </>
   );
 }

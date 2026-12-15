@@ -137,6 +137,7 @@ export function walkEntryHasProblem(e: { occupancy: string | null; match: string
 }
 
 export function reservationTotal(r: Reservation, boat?: Boat) {
+  if (r.total != null) return r.total;
   const n = Math.max(1, Math.round((new Date(r.departure).getTime() - new Date(r.arrival).getTime()) / 86400000));
   return n * r.rate * (boat?.length ?? 0);
 }

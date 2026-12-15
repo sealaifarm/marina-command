@@ -35,7 +35,7 @@ export default function ReportsPage() {
     const e = r.departure < nextMonth ? r.departure : nextMonth;
     const n = Math.max(0, daysBetween(s, e));
     guestNights += n;
-    revenue += n * r.rate * (resBoat(state, r)?.length ?? 0);
+    revenue += (n / Math.max(1, nights(r.arrival, r.departure))) * reservationTotal(r, resBoat(state, r));
   }
   const stays = valid.map((r) => nights(r.arrival, r.departure));
   const avgStay = stays.length ? stays.reduce((a, b) => a + b, 0) / stays.length : 0;

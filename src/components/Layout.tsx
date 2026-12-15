@@ -86,6 +86,7 @@ export function Layout() {
       subs: [
         { to: "/settings", label: "Marina" },
         { to: "/settings/users", label: "Users & Access" },
+        { to: "/settings/rates", label: "Rates" },
         { to: "/settings/preferences", label: "Preferences" },
       ],
     },
