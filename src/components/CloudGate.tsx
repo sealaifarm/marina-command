@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Navigate } from "react-router-dom";
+import { claimMemberships, myMemberMarinas } from "../member/api";
 import { ArrowRight, LogOut } from "lucide-react";
 import { createMarina, loadMarinaState, myMarinas, type MembershipSummary } from "../data/cloud";
 import { StoreProvider } from "../data/store";
@@ -27,10 +29,20 @@ export function CloudGate({ session, children }: { session: Session; children: R
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState("");
+  const [isMemberOnly, setMemberOnly] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
       let list = await myMarinas(session.userId!);
+      // Slip holders with their own login go to the member app
+      if (!list.length) {
+        let mine = await myMemberMarinas().catch(() => []);
+        if (!mine.length && session.account === "member") {
+          await claimMemberships().catch(() => 0);
+          mine = await myMemberMarinas().catch(() => []);
+        }
+        if (mine.length || session.account === "member") { setMemberOnly(true); return; }
+      }
       // First sign-in after creating an account: create the marina named at sign-up
       if (!list.length && session.marina && !localStorage.getItem(`marina-command:created:${session.userId}`)) {
         try {
@@ -48,7 +60,7 @@ export function CloudGate({ session, children }: { session: Session; children: R
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [session.userId, session.marina]);
+  }, [session.userId, session.marina, session.account]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -59,6 +71,7 @@ export function CloudGate({ session, children }: { session: Session; children: R
     loadMarinaState(currentId, session.userId!).then(setState).catch((e) => setError((e as Error).message));
   }, [currentId, session.userId]);
 
+  if (isMemberOnly) return <Navigate to="/member" replace />;
   if (error) return <GateMessage title="We couldn't open your marina" text={`${error} Please refresh the page to try again.`} />;
   if (!marinas) return <Splash />;
   if (!currentId) {

@@ -14,6 +14,8 @@ import { SlipPicker } from "../SlipPicker";
 import { CheckInButton, CheckOutButton } from "../../pages/Reservations";
 import { useUI } from "../Layout";
 import { customerPageUrl, QrPanel } from "../QrCode";
+import { MemberAccess } from "./MemberAccess";
+import { MemberDocsSection } from "./DocumentDetails";
 
 /* ================= CUSTOMER ================= */
 export const customerFields: FieldDef[] = [
@@ -22,6 +24,8 @@ export const customerFields: FieldDef[] = [
   { key: "phone", label: "Phone", type: "tel" },
   { key: "email", label: "Email", type: "email" },
   { key: "city", label: "Home port / city", span: true },
+  { key: "emergencyName", label: "Emergency contact" },
+  { key: "emergencyPhone", label: "Emergency phone", type: "tel" },
 ];
 
 export const boatFields: FieldDef[] = [
@@ -89,9 +93,12 @@ export function CustomerBody({ id }: { id: string }) {
           <DField label="Email" value={c.email} span />
           <DField label="Member since" value={fmtDate(c.since, { year: true })} />
           <DField label="Home port" value={c.city} />
+          {(c.emergencyName || c.emergencyPhone) && <DField label="Emergency contact" value={[c.emergencyName, c.emergencyPhone].filter(Boolean).join(" · ")} span />}
         </div>
         <ContactButtons phone={c.phone} email={c.email} />
       </div>
+      <MemberAccess c={c} />
+      <MemberDocsSection c={c} />
       <div className="d-section">
         <h3>Boats {c.kind === "tenant" && <button className="link" onClick={() => setAddingBoat(true)}>Add boat</button>}</h3>
         {boats.length === 0 && <div className="empty-inline" style={{ paddingTop: 0 }}>No boats yet.</div>}

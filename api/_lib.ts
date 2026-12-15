@@ -36,6 +36,48 @@ export function appUrl(req: VercelRequest) {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+/** The branded email shell: logo, heading, a few lines, an optional button and a small footer. */
+export function emailHtml(p: { origin: string; title: string; lines: string[]; button?: { label: string; href: string }; foot?: string }) {
+  return `<!doctype html><html><body style="margin:0;background:#FAFAF9;font-family:Montserrat,Helvetica,Arial,sans-serif;color:#1B1B1B">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px"><tr><td align="center">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fff;border:1px solid #EAEBE7;border-radius:20px;padding:32px">
+      <tr><td style="padding-bottom:24px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding-right:10px;vertical-align:middle"><img src="${p.origin}/logo-dark.png" width="28" height="28" alt="" style="display:block;border:0"></td><td style="font-size:15px;font-weight:700;vertical-align:middle">Marina Command</td></tr></table></td></tr>
+      <tr><td style="font-size:22px;font-weight:700;line-height:1.3;padding-bottom:12px">${p.title}</td></tr>
+      ${p.lines.map((l) => `<tr><td style="font-size:15px;line-height:1.6;color:#4a4a48;padding-bottom:14px">${l}</td></tr>`).join("")}
+      ${p.button ? `<tr><td style="padding:10px 0 24px"><a href="${p.button.href}" style="display:inline-block;background:#1B1B1B;color:#fff;text-decoration:none;font-weight:600;font-size:15px;padding:14px 26px;border-radius:999px">${p.button.label}</a></td></tr>` : ""}
+      ${p.foot ? `<tr><td style="font-size:13px;line-height:1.6;color:#767674">${p.foot}</td></tr>` : ""}
+    </table>
+  </td></tr></table></body></html>`;
+}
+
+export { esc };
+
+export async function sendEmail(p: { to: string; subject: string; html: string; text: string }) {
+  const resend = new Resend(env("RESEND_API_KEY"));
+  const { error } = await resend.emails.send({ from: env("RESEND_FROM"), to: p.to, subject: p.subject, html: p.html, text: p.text });
+  if (error) throw new Error(`Email could not be sent: ${error.message}`);
+}
+
+export async function sendMemberInviteEmail(p: { to: string; name: string; marinaName: string; link: string }) {
+  const first = p.name.split(" ")[0];
+  const origin = new URL(p.link).origin;
+  await sendEmail({
+    to: p.to,
+    subject: `Your ${p.marinaName} member account`,
+    html: emailHtml({
+      origin,
+      title: `Your ${esc(p.marinaName)} member account`,
+      lines: [
+        `${first ? `Hi ${esc(first)}, ` : ""}<b>${esc(p.marinaName)}</b> set up a member account for you.`,
+        "See your slip, report an issue, follow service work on your boat and keep your insurance up to date, all from your phone.",
+      ],
+      button: { label: "Set up my account", href: p.link },
+      foot: "This link works for 30 days. If you weren't expecting it, you can ignore this email.",
+    }),
+    text: `${p.marinaName} set up a member account for you.\n\nSet it up: ${p.link}\n\nThis link works for 30 days.`,
+  });
+}
+
 export async function sendInviteEmail(p: { to: string; name: string; marinaName: string; inviterName: string; role: string; link: string }) {
   const resend = new Resend(env("RESEND_API_KEY"));
   const first = p.name.split(" ")[0];

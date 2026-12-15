@@ -84,7 +84,17 @@ function SampleData() {
 
 export function SettingsPreferences() {
   const { state, setSettings, toast } = useStore();
-  const pick = () => ({ checkInTime: state.settings.checkInTime, checkOutTime: state.settings.checkOutTime, transientRate: state.settings.transientRate, walkReminderDays: state.settings.walkReminderDays });
+  const pick = () => ({
+    checkInTime: state.settings.checkInTime, checkOutTime: state.settings.checkOutTime, walkReminderDays: state.settings.walkReminderDays,
+    requireInsurance: state.settings.requireInsurance ?? false, insuranceMinimum: state.settings.insuranceMinimum ?? 0,
+    docReminderDays: state.settings.docReminderDays ?? 30, memberSelfSignup: state.settings.memberSelfSignup ?? false,
+  });
+  const Toggle = ({ on, set, label, sub }: { on: boolean; set: (v: boolean) => void; label: string; sub: string }) => (
+    <div className="access-row">
+      <div className="grow"><div className="cell-main">{label}</div><div className="small muted">{sub}</div></div>
+      <button type="button" role="switch" aria-checked={on} aria-label={label} className={`switch ${on ? "on" : ""}`} onClick={() => set(!on)}><span /></button>
+    </div>
+  );
   const [v, setV] = useState(pick);
   const dirty = JSON.stringify(v) !== JSON.stringify(pick());
   return (
@@ -96,13 +106,28 @@ export function SettingsPreferences() {
           <div className="form-grid three">
             <Field label="Check-in time"><input type="time" value={v.checkInTime} onChange={(e) => setV({ ...v, checkInTime: e.target.value })} /></Field>
             <Field label="Check-out time"><input type="time" value={v.checkOutTime} onChange={(e) => setV({ ...v, checkOutTime: e.target.value })} /></Field>
-            <Field label="Guest rate per ft, per night"><div className="unit"><input type="number" step="0.25" value={v.transientRate} onChange={(e) => setV({ ...v, transientRate: Number(e.target.value) })} /><span>$</span></div></Field>
           </div>
         </div>
         <div className="form-section">
           <h3>Dock walks</h3>
           <div className="form-grid three">
             <Field label="Walk each dock every"><div className="unit"><input type="number" min={1} value={v.walkReminderDays} onChange={(e) => setV({ ...v, walkReminderDays: Number(e.target.value) })} /><span>days</span></div></Field>
+          </div>
+        </div>
+        <div className="form-section">
+          <h3>Insurance and documents</h3>
+          <div className="access-list" style={{ marginBottom: 16 }}>
+            <Toggle on={v.requireInsurance} set={(x) => setV({ ...v, requireInsurance: x })} label="Slip holders must have insurance" sub="Members without a valid certificate show up on the Dashboard and in Documents." />
+          </div>
+          <div className="form-grid three">
+            <Field label="Minimum liability coverage" hint="Leave at 0 for no minimum."><div className="unit"><input type="number" min={0} step={50000} value={v.insuranceMinimum} onChange={(e) => setV({ ...v, insuranceMinimum: Math.max(0, Number(e.target.value)) })} /><span>$</span></div></Field>
+            <Field label="Remind members before expiry" hint="Members and staff are reminded this many days ahead."><div className="unit"><input type="number" min={1} max={120} value={v.docReminderDays} onChange={(e) => setV({ ...v, docReminderDays: Math.min(120, Math.max(1, Number(e.target.value) || 30)) })} /><span>days</span></div></Field>
+          </div>
+        </div>
+        <div className="form-section">
+          <h3>Member app</h3>
+          <div className="access-list">
+            <Toggle on={v.memberSelfSignup} set={(x) => setV({ ...v, memberSelfSignup: x })} label="Members can sign up on their own" sub="Anyone whose email matches a member here can create a login. When off, members need an invitation from you." />
           </div>
         </div>
         <SaveBar dirty={dirty} onReset={() => setV(pick())} onSave={() => { setSettings(v); toast("Preferences saved"); }} />

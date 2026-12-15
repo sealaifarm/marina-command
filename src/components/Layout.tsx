@@ -36,6 +36,7 @@ export function Layout() {
   const t = today();
 
   const overdueFloat = state.floatPlans.filter((f) => f.status === "Out" && new Date(f.returnBy).getTime() < Date.now()).length;
+  const docsToReview = state.documents.filter((d) => d.status === "Pending review" && !d.archived).length;
   const myOpenTasks = state.tasks.filter((x) => x.status !== "Done" && x.due && x.due <= t).length;
 
   const modules: NavModule[] = [
@@ -57,6 +58,7 @@ export function Layout() {
       subs: [
         { to: "/customers", label: "Members" },
         { to: "/customers/boats", label: "Boats" },
+        { to: "/customers/documents", label: "Documents", badge: docsToReview },
         { to: "/customers/leads", label: "Leads" },
         { to: "/customers/member-page", label: "Member Page" },
       ],

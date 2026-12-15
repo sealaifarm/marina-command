@@ -4,6 +4,8 @@ import type { Staff } from "../data/types";
  * What each person can open. Access is stored per user as a list of page paths.
  * Dashboard is always available. Settings is only for managers.
  * "Edit map" opens the layout editor; managers grant it like any page.
+ * The database enforces the same rules (supabase/migrations/0003: all_pages, role_default_pages,
+ * staff_can_write); tests/db.test.mjs fails if the two lists drift apart.
  */
 
 export interface AccessPage { key: string; label: string }
@@ -31,8 +33,16 @@ export const ACCESS_MODULES: AccessModule[] = [
     pages: [
       { key: "/customers", label: "Members" },
       { key: "/customers/boats", label: "Boats" },
+      { key: "/customers/documents", label: "Documents" },
       { key: "/customers/leads", label: "Leads" },
       { key: "/customers/member-page", label: "Member Page" },
+    ],
+  },
+  {
+    key: "service", label: "Service",
+    pages: [
+      { key: "/service", label: "Work Orders" },
+      { key: "/service/hours", label: "Hours" },
     ],
   },
   {
@@ -51,10 +61,10 @@ export const ROLE_DEFAULTS: Record<Staff["role"], string[]> = {
   Office: ALL_PAGES.filter((p) => p !== EDIT_MAP),
   Dockhand: [
     "/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/review",
-    "/marina/contacts", "/customers", "/customers/boats",
+    "/marina/contacts", "/customers", "/customers/boats", "/service",
     "/reservations",
   ],
-  Maintenance: ["/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/review", "/marina/contacts"],
+  Maintenance: ["/marina/map", "/marina/dock-walks", "/marina/float-plans", "/marina/tasks", "/marina/review", "/marina/contacts", "/service", "/service/hours"],
 };
 
 const MOVED: Record<string, string> = { "/marina/customer-reports": "/marina/review", "/customers/contacts": "/marina/contacts" };

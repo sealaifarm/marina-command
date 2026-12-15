@@ -5,11 +5,12 @@ import { addDemo, removeDemo } from "./demo";
 import { nowISO, today } from "../lib/date";
 import { byId, resBoat, residentBoat, sortPlaces } from "./selectors";
 import { applyPlan, type PublishPlan } from "../lib/layoutPublish";
-import { RECORD_KINDS, reloadStaff, saveMember, saveRecords, saveSettings, subscribeMarina, type RecordKind } from "./cloud";
+import { AccessDenied, RECORD_KINDS, reloadStaff, saveMember, saveRecords, saveSettings, subscribeMarina, type RecordKind } from "./cloud";
+import { upgradeDemo } from "./demo";
 
 const KEY = "marina-command:v1";
 
-type Collections = Omit<State, "settings" | "currentUserId" | "publicCode">;
+type Collections = Omit<State, "settings" | "currentUserId" | "publicCode" | "memberLogins">;
 type CollKey = keyof Collections;
 type Item<K extends CollKey> = Collections[K][number];
 
@@ -23,7 +24,7 @@ function load(): State {
     if (raw) {
       const s = JSON.parse(raw) as State;
       // fill in collections added after this browser first saved its data
-      return { ...s, floatPlans: s.floatPlans ?? [], publicCode: s.publicCode ?? "demo" };
+      return upgradeDemo({ ...s, floatPlans: s.floatPlans ?? [], publicCode: s.publicCode ?? "demo" });
     }
   } catch {
     /* fall through to a fresh start */
@@ -68,6 +69,29 @@ interface Ctx {
   toasts: Toast[];
   toast: (text: string, action?: Toast["action"]) => void;
   dismissToast: (id: string) => void;
+  /** cloud mode: are all changes on the server? */
+  saveState: SaveState;
+  retrySave: () => void;
+}
+
+export type SaveState = "saved" | "saving" | "offline";
+
+const KIND_LABEL: Record<RecordKind, string> = {
+  docks: "docks", slips: "slips", customers: "members", boats: "boats", reservations: "reservations", tasks: "tasks",
+  reports: "member requests", walks: "dock walks", leads: "leads", contacts: "contacts", activity: "the activity log",
+  floatPlans: "float plans", documents: "documents", workOrders: "work orders",
+};
+
+type Rec = { id: string };
+/** the list with one item put in (or taken out, when item is undefined) */
+function putItem(list: Rec[], id: string, item: Rec | undefined): Rec[] {
+  const i = list.findIndex((x) => x.id === id);
+  if (!item) return i < 0 ? list : list.filter((x) => x.id !== id);
+  if (i < 0) return [item, ...list];
+  if (list[i] === item) return list;
+  const out = list.slice();
+  out[i] = item;
+  return out;
 }
 
 const StoreCtx = createContext<Ctx | null>(null);
@@ -84,9 +108,14 @@ export function StoreProvider({ children, initial, marinaId }: { children: React
   const [toasts, setToasts] = useState<Toast[]>([]);
   const stateRef = useRef(state);
   stateRef.current = state;
-  /** What the server already has (cloud mode). */
+  /** What the server has confirmed (cloud mode). A change only moves here once the save succeeds. */
   const synced = useRef<State>(state);
   const saveTimer = useRef<number>();
+  const retryTimer = useRef<number>();
+  const pushing = useRef(false);
+  const pushAgain = useRef(false);
+  const retryDelay = useRef(2000);
+  const [saveState, setSaveState] = useState<SaveState>("saved");
 
   useEffect(() => {
     if (!marinaId) {
@@ -97,35 +126,131 @@ export function StoreProvider({ children, initial, marinaId }: { children: React
     saveTimer.current = window.setTimeout(() => { void pushChanges(); }, 350);
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Don't let someone close the tab with changes that aren't saved yet
+  useEffect(() => {
+    if (!marinaId || saveState === "saved") return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [marinaId, saveState]);
+
+  /** One save at a time; changes made while saving go out right after. */
   async function pushChanges() {
     if (!marinaId) return;
-    const next = stateRef.current;
-    const prev = synced.current;
-    synced.current = next;
-    const upserts: { kind: RecordKind; id: string; data: unknown }[] = [];
-    const deletes: { kind: RecordKind; id: string }[] = [];
-    for (const k of RECORD_KINDS) {
-      const before = new Map((prev[k] as { id: string }[]).map((x) => [x.id, x]));
-      const after = next[k] as { id: string }[];
-      for (const item of after) if (before.get(item.id) !== item) upserts.push({ kind: k, id: item.id, data: item });
-      const ids = new Set(after.map((x) => x.id));
-      for (const id of before.keys()) if (!ids.has(id)) deletes.push({ kind: k, id });
-    }
+    if (pushing.current) { pushAgain.current = true; return; }
+    pushing.current = true;
+    window.clearTimeout(retryTimer.current);
     try {
-      await saveRecords(marinaId, upserts, deletes);
-      if (prev.settings !== next.settings) await saveSettings(marinaId, next.settings);
-      if (prev.staff !== next.staff) {
-        const before = new Map(prev.staff.map((x) => [x.id, x]));
-        for (const st of next.staff) {
-          const b = before.get(st.id);
-          if (b && b !== st) await saveMember(marinaId, b, st, next.currentUserId);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-      toastRef.current(`Couldn't save your last change. ${(e as Error).message || "Check your connection."}`);
+      do {
+        pushAgain.current = false;
+        await pushOnce();
+      } while (pushAgain.current);
+    } finally {
+      pushing.current = false;
     }
   }
+
+  async function pushOnce() {
+    const next = stateRef.current;
+    const prev = synced.current;
+    const upserts: { kind: RecordKind; id: string; data: Rec }[] = [];
+    const deletes: { kind: RecordKind; id: string; was: Rec }[] = [];
+    for (const k of RECORD_KINDS) {
+      const before = new Map((prev[k] as Rec[]).map((x) => [x.id, x]));
+      const after = next[k] as Rec[];
+      for (const item of after) if (before.get(item.id) !== item) upserts.push({ kind: k, id: item.id, data: item });
+      const ids = new Set(after.map((x) => x.id));
+      for (const [id, was] of before) if (!ids.has(id)) deletes.push({ kind: k, id, was });
+    }
+    const settingsChanged = prev.settings !== next.settings;
+    const staffChanged = prev.staff !== next.staff;
+    if (!upserts.length && !deletes.length && !settingsChanged && !staffChanged) {
+      setSaveState("saved");
+      return;
+    }
+    setSaveState("saving");
+    const denied: string[] = [];
+    let failed: Error | null = null;
+
+    const res = await saveRecords(marinaId!, upserts, deletes);
+    failed = res.error;
+    // confirmed: now the server has them
+    let conf = synced.current;
+    for (const k of res.saved) {
+      let list = conf[k] as Rec[];
+      for (const u of upserts) if (u.kind === k) list = putItem(list, u.id, u.data);
+      for (const d of deletes) if (d.kind === k) list = putItem(list, d.id, undefined);
+      conf = { ...conf, [k]: list };
+    }
+    synced.current = conf;
+    // refused: put back what the server has, so the screen matches the truth
+    if (res.denied.length) {
+      denied.push(...res.denied.map((k) => KIND_LABEL[k]));
+      setState((s) => {
+        let out = s;
+        for (const k of res.denied) {
+          let list = out[k] as Rec[];
+          const server = new Map((synced.current[k] as Rec[]).map((x) => [x.id, x]));
+          for (const u of upserts) if (u.kind === k && list.find((x) => x.id === u.id) === u.data) list = putItem(list, u.id, server.get(u.id));
+          for (const d of deletes) if (d.kind === k && !list.some((x) => x.id === d.id)) list = putItem(list, d.id, server.get(d.id) ?? d.was);
+          out = { ...out, [k]: list };
+        }
+        return out;
+      });
+    }
+
+    if (settingsChanged) {
+      try {
+        await saveSettings(marinaId!, prev.settings, next.settings);
+        synced.current = { ...synced.current, settings: next.settings };
+      } catch (e) {
+        if (e instanceof AccessDenied) {
+          denied.push("marina settings");
+          const back = synced.current.settings;
+          setState((s) => (s.settings === next.settings ? { ...s, settings: back } : s));
+        } else failed ??= e as Error;
+      }
+    }
+
+    if (staffChanged) {
+      const before = new Map(prev.staff.map((x) => [x.id, x]));
+      try {
+        for (const st of next.staff) {
+          const b = before.get(st.id);
+          if (b && b !== st) await saveMember(marinaId!, b, st, next.currentUserId);
+        }
+        synced.current = { ...synced.current, staff: next.staff };
+      } catch (e) {
+        if (e instanceof AccessDenied) {
+          denied.push("users");
+          const back = synced.current.staff;
+          setState((s) => (s.staff === next.staff ? { ...s, staff: back } : s));
+        } else failed ??= e as Error;
+      }
+    }
+
+    if (denied.length) toastRef.current(`You don't have access to change ${Array.from(new Set(denied)).join(" or ")}, so that change was undone.`);
+    if (failed) {
+      console.error(failed);
+      setSaveState("offline");
+      // try again on its own, waiting a little longer each time (up to a minute)
+      window.clearTimeout(retryTimer.current);
+      retryTimer.current = window.setTimeout(() => { void pushChanges(); }, retryDelay.current);
+      retryDelay.current = Math.min(60000, retryDelay.current * 2);
+    } else {
+      retryDelay.current = 2000;
+      if (stateRef.current === next) setSaveState("saved");
+    }
+  }
+  const retrySave = useCallback(() => { retryDelay.current = 2000; void pushChanges(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Try again as soon as the connection comes back
+  useEffect(() => {
+    if (!marinaId) return;
+    const h = () => void pushChanges();
+    window.addEventListener("online", h);
+    return () => window.removeEventListener("online", h);
+  }, [marinaId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Demo mode: pick up changes made in another tab (for example the customer page)
   useEffect(() => {
@@ -135,23 +260,23 @@ export function StoreProvider({ children, initial, marinaId }: { children: React
     return () => window.removeEventListener("storage", h);
   }, [marinaId]);
 
-  // Live updates from other staff at this marina
+  // Live updates: other staff, members, and this person's other devices
   useEffect(() => {
     if (!marinaId) return;
-    const me = stateRef.current.currentUserId;
     return subscribeMarina(
       marinaId,
       (ev) => {
-        if (ev.by === me) return;
-        const apply = (s: State): State => {
-          const list = s[ev.kind] as { id: string }[];
-          const without = list.filter((x) => x.id !== ev.id);
-          if (ev.type === "delete") return list.length === without.length ? s : { ...s, [ev.kind]: without };
-          const exists = list.some((x) => x.id === ev.id);
-          return { ...s, [ev.kind]: exists ? list.map((x) => (x.id === ev.id ? ev.data : x)) : [ev.data, ...list] };
-        };
-        synced.current = apply(synced.current);
-        setState(apply);
+        const serverBefore = (synced.current[ev.kind] as Rec[]).find((x) => x.id === ev.id);
+        const incoming = ev.type === "delete" ? undefined : (ev.data as Rec);
+        // our own save coming back: nothing new
+        if (incoming && serverBefore && JSON.stringify(serverBefore) === JSON.stringify(incoming)) return;
+        synced.current = { ...synced.current, [ev.kind]: putItem(synced.current[ev.kind] as Rec[], ev.id, incoming) };
+        setState((s) => {
+          const local = (s[ev.kind] as Rec[]).find((x) => x.id === ev.id);
+          // a change made here that isn't saved yet wins; it goes out with the next save
+          if (local !== serverBefore) return s;
+          return { ...s, [ev.kind]: putItem(s[ev.kind] as Rec[], ev.id, incoming) };
+        });
       },
       async () => {
         const staff = await reloadStaff(marinaId);
@@ -315,9 +440,9 @@ export function StoreProvider({ children, initial, marinaId }: { children: React
     () => ({
       state, add, update, remove, setSettings, log, checkIn, checkOut, assignSlip, createTask,
       startWalk, updateWalkEntry, completeWalk, discardWalk, resetData, removeSampleData, addSampleData, publishLayout,
-      drawer, open, push, back, closeDrawer, toasts, toast, dismissToast,
+      drawer, open, push, back, closeDrawer, toasts, toast, dismissToast, saveState, retrySave,
     }),
-    [state, add, update, remove, setSettings, log, checkIn, checkOut, assignSlip, createTask, startWalk, updateWalkEntry, completeWalk, discardWalk, resetData, removeSampleData, addSampleData, publishLayout, drawer, open, push, back, closeDrawer, toasts, toast, dismissToast],
+    [state, add, update, remove, setSettings, log, checkIn, checkOut, assignSlip, createTask, startWalk, updateWalkEntry, completeWalk, discardWalk, resetData, removeSampleData, addSampleData, publishLayout, drawer, open, push, back, closeDrawer, toasts, toast, dismissToast, saveState, retrySave],
   );
 
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;

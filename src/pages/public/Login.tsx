@@ -5,9 +5,9 @@ import { requestPasswordReset, signIn, signUp, updatePassword, useSession } from
 import { isCloud, sb } from "../../lib/supabase";
 import "./public.css";
 
-const EMAIL_RE = /^\S+@\S+\.\S+$/;
+export const EMAIL_RE = /^\S+@\S+\.\S+$/;
 
-function AuthLayout({ children }: { children: ReactNode }) {
+export function AuthLayout({ children, quote }: { children: ReactNode; quote?: { title: string; text: string } }) {
   return (
     <div className="pub auth">
       <div className="auth-form-side">
@@ -20,15 +20,15 @@ function AuthLayout({ children }: { children: ReactNode }) {
       </div>
       <div className="auth-image-side" style={{ backgroundImage: "url(/login-hero.webp)" }}>
         <div className="auth-quote">
-          <h2>Every slip, every boat, every arrival.</h2>
-          <p>All in one calm place, from the office to the end of the dock.</p>
+          <h2>{quote?.title ?? "Every slip, every boat, every arrival."}</h2>
+          <p>{quote?.text ?? "All in one calm place, from the office to the end of the dock."}</p>
         </div>
       </div>
     </div>
   );
 }
 
-function PasswordField({ value, onChange, isNew, error, label = "Password" }: { value: string; onChange: (v: string) => void; isNew?: boolean; error?: boolean; label?: string }) {
+export function PasswordField({ value, onChange, isNew, error, label = "Password" }: { value: string; onChange: (v: string) => void; isNew?: boolean; error?: boolean; label?: string }) {
   const [show, setShow] = useState(false);
   return (
     <div className={error ? "field error" : "field"}>
@@ -42,13 +42,13 @@ function PasswordField({ value, onChange, isNew, error, label = "Password" }: { 
   );
 }
 
-function Sent({ title, text }: { title: string; text: ReactNode }) {
+export function Sent({ title, text, back = "/login" }: { title: string; text: ReactNode; back?: string }) {
   return (
     <div className="auth-form">
       <div className="auth-sent-icon"><MailCheck /></div>
       <h1>{title}</h1>
       <p className="auth-sub">{text}</p>
-      <p className="auth-switch"><Link to="/login">Back to log in</Link></p>
+      <p className="auth-switch"><Link to={back}>Back to log in</Link></p>
     </div>
   );
 }
@@ -143,6 +143,7 @@ export default function Login({ mode = "login" }: { mode?: "login" | "signup" })
             <>New to Marina Command? <Link to="/get-started">Start a free trial</Link></>
           )}
         </p>
+        {!signup && <p className="auth-switch" style={{ marginTop: -6 }}>Keep your boat at a marina? <Link to="/member/login">Member log in</Link></p>}
       </form>
     </AuthLayout>
   );
@@ -217,7 +218,7 @@ export function ResetPassword() {
 }
 
 /* ================= JOIN A MARINA (from an invitation email) ================= */
-interface InviteInfo { email: string; name: string; marinaName: string; marinaId: string; role: string; hasAccount: boolean }
+interface InviteInfo { email: string; name: string; marinaName: string; marinaId: string; role: string; hasAccount: boolean; kind?: "staff" | "member" }
 
 export function Join() {
   const [params] = useSearchParams();
@@ -268,8 +269,13 @@ export function Join() {
         const err = await signIn(info.email, password);
         if (err) throw new Error(err);
       }
-      localStorage.setItem("marina-command:marina", info.marinaId);
-      nav("/", { replace: true });
+      if (info.kind === "member") {
+        localStorage.setItem("marina-command:member-marina", info.marinaId);
+        nav("/member", { replace: true });
+      } else {
+        localStorage.setItem("marina-command:marina", info.marinaId);
+        nav("/", { replace: true });
+      }
       window.location.reload();
     } catch (err) {
       setError((err as Error).message);
@@ -287,10 +293,10 @@ export function Join() {
         <div className="auth-form"><p className="auth-sub">Opening your invitation…</p></div>
       ) : (
         <form className="auth-form" onSubmit={accept} noValidate>
-          <h1>Join {info.marinaName}</h1>
+          <h1>{info.kind === "member" ? "Your member account" : `Join ${info.marinaName}`}</h1>
           <p className="auth-sub">
-            You've been invited as <b>{info.role}</b>.{" "}
-            {info.hasAccount ? "Log in to accept." : "Create your account to get started."}
+            {info.kind === "member" ? <>{info.marinaName} invited you to their member app: your slip, service and documents in one place.{" "}</> : <>You've been invited as <b>{info.role}</b>.{" "}</>}
+            {info.hasAccount ? "Log in to accept." : "Choose a password to get started."}
           </p>
           {error && <div className="alert red auth-alert">{error}</div>}
           <div className="field">
@@ -306,7 +312,7 @@ export function Join() {
           {!signedInAsInvitee && (
             <PasswordField value={password} onChange={(v) => { setPassword(v); setError(""); }} isNew={!info.hasAccount} label={info.hasAccount ? "Password" : "Choose a password"} />
           )}
-          <button type="submit" className="btn primary lg block" disabled={busy}>{busy ? "One moment…" : `Join ${info.marinaName}`} {!busy && <ArrowRight />}</button>
+          <button type="submit" className="btn primary lg block" disabled={busy}>{busy ? "One moment…" : info.kind === "member" ? "Open my account" : `Join ${info.marinaName}`} {!busy && <ArrowRight />}</button>
         </form>
       )}
     </AuthLayout>
