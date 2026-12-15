@@ -3,7 +3,7 @@ import { money, reservationTotal, slipStatus, resBoat } from "../data/selectors"
 import { addDays, daysBetween, nights, parseISO, today } from "../lib/date";
 import { PageHead } from "../components/ui";
 
-function HBars({ rows }: { rows: { label: string; value: number; max: number; text: string }[] }) {
+export function HBars({ rows }: { rows: { label: string; value: number; max: number; text: string }[] }) {
   return (
     <div className="hbars">
       {rows.map((r) => (
