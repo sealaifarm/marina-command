@@ -1,15 +1,14 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Camera, Send, Wrench, X } from "lucide-react";
+import { Camera, Send, X } from "lucide-react";
 import { useStore, uid } from "../data/store";
 import type { CustomerReport, ReportCategory, State } from "../data/types";
-import { byId, fullName, occupant } from "../data/selectors";
+import { byId, occupant } from "../data/selectors";
 import { nowISO } from "../lib/date";
-import { canOpen } from "../lib/access";
 import { checkFile, uploadFile } from "../lib/files";
 import { makeWorkOrder } from "../lib/service";
 import { useMarinas } from "./CloudGate";
 import { Field, Modal } from "./ui";
+import { FileDrop } from "./FileDrop";
 
 /** Plain words for each report category, used everywhere staff see them. */
 export const ISSUE_LABEL: Record<ReportCategory, string> = {
@@ -46,17 +45,15 @@ export function workOrderFromReport(
   return wo.id;
 }
 
-/** "Report an issue": for staff, from anywhere in the app. Goes to Review, or straight to a work order. */
+/** "Report an issue" for staff: a quick note that goes to Review, where someone decides what to do with it. */
 export function ReportIssueModal({ onClose, slipId: slip0 }: { onClose: () => void; slipId?: string | null }) {
-  const { state, add, update, log, toast, open } = useStore();
+  const { state, add, toast, open } = useStore();
   const { currentId } = useMarinas();
-  const nav = useNavigate();
   const me = byId(state.staff, state.currentUserId);
   const [category, setCategory] = useState<ReportCategory | null>(null);
   const [location, setLocation] = useState(slip0 ? `slip:${slip0}` : "");
   const [message, setMessage] = useState("");
   const [urgent, setUrgent] = useState(false);
-  const [who, setWho] = useState("me");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -65,8 +62,6 @@ export function ReportIssueModal({ onClose, slipId: slip0 }: { onClose: () => vo
   const [kind, id] = location.split(":");
   const slipId = kind === "slip" ? id : null;
   const occ = useMemo(() => (slipId ? occupant(state, slipId) : null), [slipId, state]);
-  const members = useMemo(() => state.customers.filter((c) => c.kind === "tenant").sort((a, b) => a.lastName.localeCompare(b.lastName)), [state.customers]);
-  const canService = canOpen(me, "/service");
 
   const pick = (f: File | null) => {
     const problem = f ? checkFile(f) : null;
@@ -76,27 +71,19 @@ export function ReportIssueModal({ onClose, slipId: slip0 }: { onClose: () => vo
     setPreview(f && !problem && f.type.startsWith("image/") ? URL.createObjectURL(f) : null);
   };
 
-  const save = async (asWorkOrder: boolean) => {
+  const save = async () => {
     setTried(true);
     setError("");
     if (!category || !message.trim()) return;
     setBusy(true);
     try {
       const photo = file ? (await uploadFile(currentId, "staff/reports", file)).path : null;
-      const member = who === "me" ? null : byId(state.customers, who);
       const r: CustomerReport = {
-        id: uid("rp"), customerId: member?.id ?? null, reporterName: member ? fullName(member) : me?.name ?? "Staff",
+        id: uid("rp"), customerId: occ?.customer?.id ?? null, reporterName: me?.name ?? "Staff",
         slipId, dockId: kind === "slip" ? id[0] : kind === "dock" ? id : null, category, message: message.trim(),
-        status: "New", taskId: null, createdAt: nowISO(), source: member ? undefined : "staff", staffId: state.currentUserId, photo, urgent,
+        status: "New", taskId: null, createdAt: nowISO(), source: "staff", staffId: state.currentUserId, photo, urgent,
       };
       add("reports", r);
-      if (asWorkOrder) {
-        const woId = workOrderFromReport({ ...state, reports: [...state.reports, r] }, r, state.currentUserId, add, update, log);
-        toast("Work order opened");
-        onClose();
-        nav(`/service/${woId}`);
-        return;
-      }
       toast("Sent to Review", { label: "View", run: () => open({ type: "report", id: r.id }) });
       onClose();
     } catch (e) {
@@ -110,8 +97,7 @@ export function ReportIssueModal({ onClose, slipId: slip0 }: { onClose: () => vo
       footer={
         <>
           <button className="btn ghost" onClick={onClose}>Cancel</button>
-          {canService && <button className="btn" disabled={busy} onClick={() => void save(true)}><Wrench />Open a work order</button>}
-          <button className="btn primary" disabled={busy} onClick={() => void save(false)}><Send />{busy ? "Sending…" : "Send to Review"}</button>
+          <button className="btn primary" disabled={busy} onClick={() => void save()}><Send />{busy ? "Sending…" : "Send to Review"}</button>
         </>
       }>
       <div className="form-grid" style={{ paddingBottom: 18 }}>
@@ -121,7 +107,7 @@ export function ReportIssueModal({ onClose, slipId: slip0 }: { onClose: () => vo
             {ORDER.map((c) => <button key={c} type="button" className={`pill ${category === c ? "active" : ""}`} onClick={() => setCategory(c)}>{ISSUE_LABEL[c]}</button>)}
           </div>
         </Field>
-        <Field label="Where">
+        <Field label="Where" span>
           <select value={location} onChange={(e) => setLocation(e.target.value)}>
             <option value="">Marina wide</option>
             {state.docks.map((d) => (
@@ -130,15 +116,6 @@ export function ReportIssueModal({ onClose, slipId: slip0 }: { onClose: () => vo
                 {state.slips.filter((s) => s.dockId === d.id).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })).map((s) => { const o = occupant(state, s.id); return <option key={s.id} value={`slip:${s.id}`}>Slip {s.id}{o ? ` · ${o.boat.name}` : ""}</option>; })}
               </optgroup>
             ))}
-          </select>
-        </Field>
-        <Field label="Who noticed it">
-          <select value={who} onChange={(e) => setWho(e.target.value)}>
-            <option value="me">Me</option>
-            {occ?.customer && <option value={occ.customer.id}>{fullName(occ.customer)} (at this slip)</option>}
-            <optgroup label="A member told me">
-              {members.filter((c) => c.id !== occ?.customer?.id).map((c) => <option key={c.id} value={c.id}>{c.lastName}, {c.firstName}</option>)}
-            </optgroup>
           </select>
         </Field>
         <Field label="What's wrong?" span error={tried && !message.trim()}>
@@ -152,7 +129,7 @@ export function ReportIssueModal({ onClose, slipId: slip0 }: { onClose: () => vo
               <button type="button" className="icon-btn plain" aria-label="Remove photo" onClick={() => pick(null)}><X /></button>
             </div>
           ) : (
-            <label className="file-drop"><Camera /><span>Add a photo (optional)</span><input type="file" accept="image/*" onChange={(e) => pick(e.target.files?.[0] ?? null)} /></label>
+            <FileDrop accept="image/*" icon={<Camera />} label="Drop a photo here, or click to choose (optional)" onFile={pick} />
           )}
         </Field>
         <div className="access-list" style={{ gridColumn: "1 / -1" }}>

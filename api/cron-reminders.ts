@@ -4,7 +4,7 @@ import { admin, appUrl, emailHtml, esc, fail, sendEmail } from "./_lib.js";
 /**
  * GET /api/cron-reminders — run once a day by Vercel Cron (see vercel.json).
  *
- * Insurance and registration reminders:
+ * Document expiry reminders (insurance, registration, ID, anything with an expiry date):
  *  - the member gets one email when a document is about to run out (the marina's "remind before" days)
  *    and one more when it has expired;
  *  - the marina's managers (and anyone who can open Documents) get one short summary of the members reminded.
@@ -46,7 +46,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const staffLines: string[] = [];
       let sentMembers = 0;
       for (const d of docs) {
-        if (d.archived || d.status !== "Approved" || !d.expiresOn || (d.kind !== "Insurance" && d.kind !== "Registration")) continue;
+        if (d.archived || d.status !== "Approved" || !d.expiresOn) continue;
         const left = daysUntil(d.expiresOn, now);
         const stage = left < 0 ? "expired" : left <= ahead ? "soon" : null;
         if (!stage || left < -30) continue;
@@ -56,7 +56,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (docs.some((x) => x.customerId === d.customerId && x.kind === d.kind && !x.archived && x.status === "Pending review")) continue;
         const c = customers.get(d.customerId);
         if (!c) continue;
-        const what = d.kind === "Insurance" ? "boat insurance" : "boat registration";
+        const what = d.kind === "Insurance" ? "boat insurance" : d.kind === "Registration" ? "boat registration" : d.kind === "Photo ID" ? "photo ID" : (d.title || "document");
         const when = stage === "expired" ? `expired on ${fmt(d.expiresOn)}` : left === 0 ? "expires today" : `expires on ${fmt(d.expiresOn)}`;
         let emailed = false;
         if (c.email && !quiet.has(c.id)) {

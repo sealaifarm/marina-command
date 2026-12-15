@@ -3,14 +3,14 @@ import { useSearchParams } from "react-router-dom";
 import { FileCheck2, FileText, Search, Upload } from "lucide-react";
 import { useStore } from "../data/store";
 import { byId, fullName } from "../data/selectors";
-import { coverState, COVER_META, daysLeft, expiryText, reminderDays, slipHolders, type CoverState } from "../lib/documents";
+import { memberDocStatus, reminderDays, requiredDocs, slipHolders, STATE_META, STATE_ORDER, statusText, type DocState } from "../lib/documents";
 import { fmtDate, timeAgo } from "../lib/date";
 import { Avatar, Empty, PageHead, Pill, SlipChip } from "../components/ui";
 import { docPill, UploadDocModal } from "../components/details/DocumentDetails";
 
 type Filter = "attention" | "review" | "expiring" | "expired" | "missing" | "all";
 
-/** Insurance and documents: what's waiting for review, and who's about to run out. */
+/** Member documents: what's waiting for review, and who's about to run out. */
 export function DocumentsPage() {
   const { state, open } = useStore();
   const [params] = useSearchParams();
@@ -33,49 +33,41 @@ export function DocumentsPage() {
       .filter((c) => ids.has(c.id))
       .map((c) => {
         const docs = state.documents.filter((d) => d.customerId === c.id && !d.archived);
-        const cover = coverState(docs, state.settings);
+        const status = memberDocStatus(state, c.id);
         const slips = state.boats.filter((b) => b.ownerId === c.id && b.slipId).map((b) => b.slipId as string);
-        return { c, docs, cover, slips };
+        return { c, docs, status, slips };
       });
   }, [state.customers, state.documents, state.boats, state.settings]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const count = (s: CoverState[]) => members.filter((m) => s.includes(m.cover.state)).length;
-  const counts = { expiring: count(["expiring"]), expired: count(["expired", "rejected"]), missing: count(["missing"]), ok: count(["ok"]) };
-
-  const show: Record<Exclude<Filter, "review">, CoverState[]> = {
+  const count = (s: DocState[]) => members.filter((m) => s.includes(m.status.state)).length;
+  const show: Record<Exclude<Filter, "review">, DocState[]> = {
     attention: ["expiring", "expired", "rejected", "missing", "pending"],
     expiring: ["expiring"],
     expired: ["expired", "rejected"],
     missing: ["missing"],
     all: ["ok", "expiring", "expired", "rejected", "missing", "pending"],
   };
-  const order: Record<CoverState, number> = { expired: 0, rejected: 1, pending: 2, expiring: 3, missing: 4, ok: 5 };
   const s = q.toLowerCase().trim();
   const rows = f === "review" ? [] : members
-    .filter((m) => show[f].includes(m.cover.state))
+    .filter((m) => show[f].includes(m.status.state))
     .filter((m) => !s || `${fullName(m.c)} ${m.slips.join(" ")} ${state.boats.filter((b) => b.ownerId === m.c.id).map((b) => b.name).join(" ")}`.toLowerCase().includes(s))
-    .sort((a, b) => order[a.cover.state] - order[b.cover.state] || (a.cover.days ?? 9999) - (b.cover.days ?? 9999) || a.c.lastName.localeCompare(b.c.lastName));
+    .sort((a, b) => STATE_ORDER.indexOf(a.status.state) - STATE_ORDER.indexOf(b.status.state) || (a.status.worst?.days ?? 9999) - (b.status.worst?.days ?? 9999) || a.c.lastName.localeCompare(b.c.lastName));
   const reviewRows = toReview.filter((d) => !s || fullName(byId(state.customers, d.customerId)).toLowerCase().includes(s));
 
   const pills: { k: Filter; label: string; n: number }[] = [
-    { k: "attention", label: "Needs attention", n: members.filter((m) => m.cover.state !== "ok").length },
+    { k: "attention", label: "Needs attention", n: members.filter((m) => m.status.state !== "ok").length },
     { k: "review", label: "To review", n: toReview.length },
-    { k: "expiring", label: "Expiring soon", n: counts.expiring },
-    { k: "expired", label: "Expired", n: counts.expired },
-    { k: "missing", label: "No insurance", n: counts.missing },
+    { k: "expiring", label: `Expiring in ${days} days`, n: count(["expiring"]) },
+    { k: "expired", label: "Expired", n: count(["expired", "rejected"]) },
+    { k: "missing", label: "Missing", n: count(["missing"]) },
     { k: "all", label: "All members", n: members.length },
   ];
+  const required = requiredDocs(state.settings);
 
   return (
     <>
-      <PageHead title="Documents" sub={state.settings.requireInsurance ? "Insurance is required for every slip holder" : undefined}
+      <PageHead title="Documents" sub={required.length ? `Every slip holder needs: ${required.join(", ")}` : undefined}
         actions={<button className="btn primary" onClick={() => setAdding(true)}><Upload />Add document</button>} />
-      <div className="stat-strip">
-        <button className="stat blue" onClick={() => setF("review")}><div className="num">{toReview.length}</div><div className="lbl">To review</div></button>
-        <button className="stat amber" onClick={() => setF("expiring")}><div className="num">{counts.expiring}</div><div className="lbl">Expiring in {days} days</div></button>
-        <button className="stat red" onClick={() => setF("expired")}><div className="num">{counts.expired}</div><div className="lbl">Expired</div></button>
-        <button className="stat" onClick={() => setF("missing")}><div className="num">{counts.missing}</div><div className="lbl">No insurance</div></button>
-      </div>
       <div className="filters">
         {pills.map((p) => <button key={p.k} className={`pill ${f === p.k ? "active" : ""}`} onClick={() => setF(p.k)}>{p.label} <span className="count">{p.n}</span></button>)}
         <span className="spacer" />
@@ -109,17 +101,16 @@ export function DocumentsPage() {
         <div className="table-wrap">
           <div className="table-scroll">
             <table style={{ minWidth: 700 }}>
-              <thead><tr><th>Member</th><th>Slip</th><th>Insurance</th><th className="hide-sm">Expires</th><th className="hide-sm">On file</th></tr></thead>
+              <thead><tr><th>Member</th><th>Slip</th><th>Status</th><th className="hide-sm">On file</th></tr></thead>
               <tbody>
-                {rows.map(({ c, docs, cover, slips }) => {
-                  const meta = COVER_META[cover.state];
+                {rows.map(({ c, docs, status, slips }) => {
+                  const meta = STATE_META[status.state];
                   const pending = docs.find((d) => d.status === "Pending review");
                   return (
                     <tr key={c.id} onClick={() => open(pending ? { type: "document", id: pending.id } : { type: "customer", id: c.id })}>
                       <td><div className="cell-person"><Avatar name={fullName(c)} /><div><div className="cell-main">{fullName(c)}</div><div className="cell-sub">{c.phone}</div></div></div></td>
                       <td>{slips.length ? slips.map((sl) => <span key={sl} style={{ marginRight: 4 }}><SlipChip slipId={sl} /></span>) : <span className="faint">—</span>}</td>
-                      <td><Pill cls={meta.cls}>{meta.label}</Pill></td>
-                      <td className="hide-sm nowrap">{cover.doc?.expiresOn ? <><div>{fmtDate(cover.doc.expiresOn, { year: true })}</div><div className="cell-sub">{expiryText(daysLeft(cover.doc))}</div></> : <span className="faint">—</span>}</td>
+                      <td><Pill cls={meta.cls}>{meta.label}</Pill>{status.worst && status.state !== "ok" && <div className="cell-sub" style={{ marginTop: 4 }}>{statusText(status.worst)}</div>}</td>
                       <td className="hide-sm">{docs.length ? docs.map((d) => { const p = docPill(d, days); return <span key={d.id} className={`doc-tag ${p.cls}`} title={p.label}><FileText />{d.kind === "Other" ? d.title : d.kind}</span>; }) : <span className="faint">Nothing</span>}</td>
                     </tr>
                   );
@@ -127,7 +118,7 @@ export function DocumentsPage() {
               </tbody>
             </table>
           </div>
-          {rows.length === 0 && <Empty icon={<FileCheck2 />} text={f === "attention" ? "Everyone's insurance is in order." : "No members here."} />}
+          {rows.length === 0 && <Empty icon={<FileCheck2 />} text={f === "attention" ? "Everyone's documents are in order." : "No members here."} />}
         </div>
       )}
       {adding && <UploadDocModal onClose={() => setAdding(false)} />}

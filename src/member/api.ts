@@ -3,6 +3,7 @@ import { isCloud, sb } from "../lib/supabase";
 import { removeFile, uploadFile } from "../lib/files";
 import { nextWONumber } from "../lib/service";
 import { ratesOf } from "../lib/rates";
+import { requiredDocs } from "../lib/documents";
 
 /*
  * Everything the member app reads and does.
@@ -11,7 +12,7 @@ import { ratesOf } from "../lib/rates";
  */
 
 export interface Portal {
-  marina: { id: string; name: string; phone: string; email: string; address: string; requireInsurance: boolean; insuranceMinimum: number; docReminderDays: number };
+  marina: { id: string; name: string; phone: string; email: string; address: string; requiredDocs: DocKind[]; insuranceMinimum: number; docReminderDays: number };
   me: { customerId: string; firstName: string; lastName: string; phone: string; email: string; city: string; since: string; emergencyName: string; emergencyPhone: string; notifyEmail: boolean; lastSeenAt: string | null };
   boats: { id: string; name: string; make: string; type: string; year: number; length: number; beam: number; draft: number; power: Power; registration: string; slipId: string | null }[];
   slips: { id: string; dockId: string; dockName: string | null; length: number; width: number; depth: number; power: Power[]; water: boolean }[];
@@ -129,7 +130,7 @@ export function buildPortal(s: State, cid: string): Portal {
   const seen = JSON.parse(localStorage.getItem(`${DEMO_MEMBER_KEY}:seen:${cid}`) || "null") as string | null;
   const prefs = JSON.parse(localStorage.getItem(`${DEMO_MEMBER_KEY}:notify:${cid}`) || "true") as boolean;
   return {
-    marina: { id: "demo", name: s.settings.name, phone: s.settings.phone, email: s.settings.email, address: s.settings.address, requireInsurance: s.settings.requireInsurance ?? true, insuranceMinimum: s.settings.insuranceMinimum ?? 0, docReminderDays: s.settings.docReminderDays ?? 30 },
+    marina: { id: "demo", name: s.settings.name, phone: s.settings.phone, email: s.settings.email, address: s.settings.address, requiredDocs: requiredDocs(s.settings), insuranceMinimum: s.settings.insuranceMinimum ?? 0, docReminderDays: s.settings.docReminderDays ?? 30 },
     me: { customerId: cid, firstName: c.firstName, lastName: c.lastName, phone: c.phone, email: c.email, city: c.city, since: c.since, emergencyName: c.emergencyName ?? "", emergencyPhone: c.emergencyPhone ?? "", notifyEmail: prefs, lastSeenAt: seen },
     boats: boats.map((b) => ({ id: b.id, name: b.name, make: b.make, type: b.type, year: b.year, length: b.length, beam: b.beam, draft: b.draft, power: b.power, registration: b.registration, slipId: b.slipId })).sort((a, b) => a.name.localeCompare(b.name)),
     slips: s.slips.filter((x) => slipIds.includes(x.id)).map((x) => ({ id: x.id, dockId: x.dockId, dockName: s.docks.find((d) => d.id === x.dockId)?.name ?? null, length: x.length, width: x.width, depth: x.depth, power: x.power, water: x.water })),

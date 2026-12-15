@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  Anchor, BarChart3, CalendarCheck, Check, ChevronDown, LayoutDashboard, LogOut, Menu, MessageSquareWarning, Plus, Search, Settings, Users, Wrench,
+  Anchor, BarChart3, CalendarCheck, Check, ChevronDown, LayoutDashboard, LogOut, Menu, Plus, Search, Settings, Users, Wrench,
 } from "lucide-react";
 import { useStore } from "../data/store";
 import { reviewCount } from "../pages/Review";
@@ -62,6 +62,7 @@ export function Layout() {
         { to: "/marina/contacts", label: "Contacts" },
       ],
     },
+    { key: "reservations", label: "Reservations", icon: <CalendarCheck />, to: "/reservations" },
     {
       key: "customers", label: "Members", icon: <Users />, to: "/customers",
       subs: [
@@ -79,7 +80,6 @@ export function Layout() {
         { to: "/service/hours", label: "Hours" },
       ],
     },
-    { key: "reservations", label: "Reservations", icon: <CalendarCheck />, to: "/reservations" },
     { key: "reports", label: "Reports", icon: <BarChart3 />, to: "/reports" },
     {
       key: "settings", label: "Settings", icon: <Settings />, to: "/settings",
@@ -188,8 +188,6 @@ export function Layout() {
                   <button className="icon-btn show-mobile new-res-mobile" onClick={() => ui.newWorkOrder()} aria-label="New work order"><Plus /></button>
                 </>
               )}
-              <button className="btn hide-mobile report-btn" onClick={() => ui.reportIssue()}><MessageSquareWarning />Report an issue</button>
-              <button className="icon-btn plain show-mobile" onClick={() => ui.reportIssue()} aria-label="Report an issue"><MessageSquareWarning /></button>
               <UserMenu name={me?.name ?? ""} role={me?.role ?? ""} manager={isManager(me)} />
             </div>
           </header>

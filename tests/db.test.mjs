@@ -126,6 +126,26 @@ test("staff only write what their pages allow", async () => {
   });
 });
 
+test("staff only read the modules they have", async () => {
+  await rec("documents", "d-read", { customerId: "c4", kind: "Insurance", status: "Approved" });
+  await rec("contacts", "k1", { name: "Harbor master" });
+  const n = (kind) => q(`select count(*)::int n from records where kind = $1`, [kind]).then((r) => r.rows[0].n);
+  // someone with only the map still sees the marina (slips, boats, members' names) but no service, documents or contacts
+  await as(U.limited, async () => {
+    assert.ok((await n("slips")) > 0);
+    assert.ok((await n("customers")) > 0);
+    assert.equal(await n("workOrders"), 0);
+    assert.equal(await n("documents"), 0);
+    assert.equal(await n("contacts"), 0);
+  });
+  // maintenance works in service, not in members' documents
+  await as(U.maint, async () => {
+    assert.ok((await n("workOrders")) > 0);
+    assert.equal(await n("documents"), 0);
+  });
+  await as(U.dockhand, async () => assert.equal(await n("documents"), 1));
+});
+
 test("map text boxes save for people with Edit Map, not others", async () => {
   await q(`update memberships set allowed = '{/marina/map,/marina/map/edit}' where user_id = $1`, [U.limited]);
   await as(U.limited, () => q(`select save_map_areas($1, '[{"id":"x","text":"Fuel"}]'::jsonb)`, [M]));

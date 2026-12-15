@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CalendarCheck, Sailboat, Search, SquareDashed, User } from "lucide-react";
+import { CalendarCheck, Sailboat, Search, SquareDashed, User, Wrench } from "lucide-react";
 import { useStore } from "../data/store";
 import { fullName, occupant, resBoat } from "../data/selectors";
 import { fmtDate } from "../lib/date";
 import { useClickOutside } from "./ui";
+import { canOpen } from "../lib/access";
 
 interface Result {
   key: string;
@@ -17,6 +18,8 @@ interface Result {
 
 export function GlobalSearch({ mobileOpen, onDone }: { mobileOpen?: boolean; onDone?: () => void }) {
   const { state, open } = useStore();
+  const me = state.staff.find((s) => s.id === state.currentUserId);
+  const can = (...pages: string[]) => pages.some((p) => canOpen(me, p));
   const nav = useNavigate();
   const [q, setQ] = useState("");
   const [focus, setFocus] = useState(false);
@@ -40,27 +43,31 @@ export function GlobalSearch({ mobileOpen, onDone }: { mobileOpen?: boolean; onD
           go: () => nav(`/marina/map?slip=${sl.id}`),
         });
       });
-    state.boats
+    (can("/customers", "/customers/boats", "/marina/map") ? state.boats : [])
       .filter((b) => `${b.name} ${b.make} ${b.registration}`.toLowerCase().includes(s))
       .slice(0, 5)
       .forEach((b) => {
         const owner = state.customers.find((c) => c.id === b.ownerId);
         out.push({ key: `b${b.id}`, group: "Boats", icon: <Sailboat />, title: b.name, sub: `${b.make} · ${fullName(owner)}${b.slipId ? ` · ${b.slipId}` : ""}`, go: () => open({ type: "boat", id: b.id }) });
       });
-    state.customers
+    (can("/customers") ? state.customers : [])
       .filter((c) => c.kind === "tenant")
       .filter((c) => `${c.firstName} ${c.lastName} ${c.email} ${c.phone}`.toLowerCase().includes(s))
       .slice(0, 5)
       .forEach((c) => out.push({ key: `c${c.id}`, group: "Members", icon: <User />, title: fullName(c), sub: `${c.phone} · ${c.kind === "tenant" ? "Slip holder" : "Guest"}`, go: () => open({ type: "customer", id: c.id }) }));
-    state.reservations
+    (can("/reservations") ? state.reservations : [])
       .filter((r) => r.code.toLowerCase().includes(s))
       .slice(0, 3)
       .forEach((r) => {
         const b = resBoat(state, r);
         out.push({ key: `r${r.id}`, group: "Reservations", icon: <CalendarCheck />, title: r.code, sub: `${b?.name ?? ""} · ${fmtDate(r.arrival)} – ${fmtDate(r.departure)}`, go: () => open({ type: "reservation", id: r.id }) });
       });
+    (can("/service") ? state.workOrders : [])
+      .filter((w) => `${w.number} ${w.title}`.toLowerCase().includes(s))
+      .slice(0, 4)
+      .forEach((w) => out.push({ key: `w${w.id}`, group: "Work orders", icon: <Wrench />, title: `${w.number} · ${w.title}`, sub: w.stage, go: () => nav(`/service/${w.id}`) }));
     return out;
-  }, [q, state, nav, open]);
+  }, [q, state, nav, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const choose = (r: Result) => {
     r.go();

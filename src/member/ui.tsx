@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Camera, Check, FileUp, Minus, Pause, Plus, X } from "lucide-react";
 import type { ReportCategory, WOStage } from "../data/types";
 import { WO_STAGES } from "../data/types";
+import { FileDrop } from "../components/FileDrop";
 import { checkFile, FILE_ACCEPT, fileUrl, fmtSize, isImage, isPdf, type SampleInfo } from "../lib/files";
 import { progressOf, STAGE_LABEL_MEMBER, stageIndex } from "../lib/service";
 import { useMember } from "./MemberApp";
@@ -88,20 +89,17 @@ export function FilePick({ file, onFile, label, hint, photoOnly }: { file: File 
   }, [file]);
   return (
     <div className="cp-field">
-      <label className={`mb-file ${file ? "has" : ""}`}>
+      <FileDrop className={`mb-file ${file ? "has" : ""}`} accept={photoOnly ? "image/*" : FILE_ACCEPT} onFile={(f) => {
+        const problem = checkFile(f);
+        setErr(problem ?? "");
+        onFile(problem ? null : f);
+      }}>
         <span className="ic">{file ? <Check /> : photoOnly ? <Camera /> : <FileUp />}</span>
         <span className="grow">
           <b>{file ? file.name : label}</b>
           <small>{file ? `${fmtSize(file.size)} · Tap to change` : hint}</small>
         </span>
-        <input type="file" accept={photoOnly ? "image/*" : FILE_ACCEPT} onChange={(e) => {
-          const f = e.target.files?.[0] ?? null;
-          const problem = f ? checkFile(f) : null;
-          setErr(problem ?? "");
-          onFile(problem ? null : f);
-          e.target.value = "";
-        }} />
-      </label>
+      </FileDrop>
       {preview && <img src={preview} alt="" className="mb-photo" />}
       {file && <button type="button" className="cp-back" style={{ padding: 0, fontSize: 15 }} onClick={() => onFile(null)}>Remove</button>}
       {err && <div className="cp-error">{err}</div>}

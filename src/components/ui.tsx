@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, X } from "lucide-react";
+import { ChevronRight, Plus, X } from "lucide-react";
 import type { LeadStatus, Priority, ReportStatus, ReservationStatus, Slip, TaskStatus } from "../data/types";
 import { initials, slipStatus, STATUS_META } from "../data/selectors";
 import { useStore } from "../data/store";
@@ -173,4 +173,13 @@ export function useAutoFocus<T extends HTMLElement>() {
     ref.current?.focus();
   }, []);
   return ref;
+}
+
+/** the small round + beside a section title; the label shows on hover and is read aloud */
+export function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="add-btn" onClick={onClick} title={label} aria-label={label}>
+      <Plus />
+    </button>
+  );
 }

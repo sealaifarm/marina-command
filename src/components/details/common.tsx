@@ -3,6 +3,14 @@ import { Check, Mail, MessageSquare, Phone } from "lucide-react";
 import type { ReactNode } from "react";
 import type { EntityRef } from "../../data/types";
 import { useStore } from "../../data/store";
+import { canOpen } from "../../lib/access";
+
+/** can(page) or can([pages]): may the signed-in staff member open any of these pages? */
+export function useCan() {
+  const { state } = useStore();
+  const me = state.staff.find((s) => s.id === state.currentUserId);
+  return (p: string | string[]) => (Array.isArray(p) ? p : [p]).some((x) => canOpen(me, x));
+}
 
 /** Navigate to another record: stack it inside an open drawer, or open a drawer. */
 export function useGo(inDrawer: boolean) {
@@ -59,10 +67,11 @@ export function ContactButtons({ phone, email }: { phone?: string; email?: strin
   );
 }
 
-export function NotesBox({ value, onSave, placeholder }: { value: string; onSave: (v: string) => void; placeholder: string }) {
+export function NotesBox({ value, onSave, placeholder, readOnly }: { value: string; onSave: (v: string) => void; placeholder: string; readOnly?: boolean }) {
   const [v, setV] = useState(value);
   const [saved, setSaved] = useState(false);
   useEffect(() => setV(value), [value]);
+  if (readOnly) return <div className={value ? "notes-read" : "empty-inline"} style={{ paddingTop: 0 }}>{value || "No notes."}</div>;
   return (
     <div>
       <textarea

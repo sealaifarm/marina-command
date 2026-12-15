@@ -12,6 +12,7 @@ import { timeAgoLc } from "../lib/date";
 import { useMarinas } from "../components/CloudGate";
 import { cancelInvitation, listInvitations, resendInvitation, sendInvitation, type Invitation } from "../data/cloud";
 import { accessSummary, ACCESS_MODULES, allowedPages, isManager, ROLE_DEFAULTS } from "../lib/access";
+import { REQUIRABLE, requiredDocs } from "../lib/documents";
 
 function SaveBar({ dirty, onSave, onReset }: { dirty: boolean; onSave: () => void; onReset: () => void }) {
   return (
@@ -89,7 +90,7 @@ export function SettingsPreferences() {
   const { state, setSettings, toast } = useStore();
   const pick = () => ({
     checkInTime: state.settings.checkInTime, checkOutTime: state.settings.checkOutTime, walkReminderDays: state.settings.walkReminderDays,
-    requireInsurance: state.settings.requireInsurance ?? false, insuranceMinimum: state.settings.insuranceMinimum ?? 0,
+    requiredDocs: requiredDocs(state.settings), insuranceMinimum: state.settings.insuranceMinimum ?? 0,
     docReminderDays: state.settings.docReminderDays ?? 30, memberSelfSignup: state.settings.memberSelfSignup ?? false,
   });
   const Toggle = ({ on, set, label, sub }: { on: boolean; set: (v: boolean) => void; label: string; sub: string }) => (
@@ -119,19 +120,30 @@ export function SettingsPreferences() {
           </div>
         </div>
         <div className="form-section">
-          <h3>Insurance and documents</h3>
-          <div className="access-list" style={{ marginBottom: 16 }}>
-            <Toggle on={v.requireInsurance} set={(x) => setV({ ...v, requireInsurance: x })} label="Slip holders must have insurance" sub="Members without a valid certificate show up on the Dashboard and in Documents." />
-          </div>
-          <div className="form-grid three">
-            <Field label="Minimum liability coverage" hint="Leave at 0 for no minimum."><div className="unit"><input type="number" min={0} step={50000} value={v.insuranceMinimum} onChange={(e) => setV({ ...v, insuranceMinimum: Math.max(0, Number(e.target.value)) })} /><span>$</span></div></Field>
-            <Field label="Remind members before expiry" hint="Members and staff are reminded this many days ahead."><div className="unit"><input type="number" min={1} max={120} value={v.docReminderDays} onChange={(e) => setV({ ...v, docReminderDays: Math.min(120, Math.max(1, Number(e.target.value) || 30)) })} /><span>days</span></div></Field>
+          <h3>Documents</h3>
+          <Field label="Every slip holder must have">
+            <div className="choice-row">
+              {REQUIRABLE.map((k) => {
+                const on = v.requiredDocs.includes(k);
+                return (
+                  <button key={k} type="button" className={`pill ${on ? "active" : ""}`} onClick={() => setV({ ...v, requiredDocs: on ? v.requiredDocs.filter((x) => x !== k) : [...v.requiredDocs, k] })}>
+                    {on && <Check size={13} />}{k}
+                  </button>
+                );
+              })}
+            </div>
+          </Field>
+          <div className="form-grid three" style={{ marginTop: 22 }}>
+            <Field label="Remind before expiry"><div className="unit"><input type="number" min={1} max={120} value={v.docReminderDays} onChange={(e) => setV({ ...v, docReminderDays: Math.min(120, Math.max(1, Number(e.target.value) || 30)) })} /><span>days</span></div></Field>
+            {v.requiredDocs.includes("Insurance") && (
+              <Field label="Minimum liability" hint="0 means no minimum."><div className="unit"><input type="number" min={0} step={50000} value={v.insuranceMinimum} onChange={(e) => setV({ ...v, insuranceMinimum: Math.max(0, Number(e.target.value)) })} /><span>$</span></div></Field>
+            )}
           </div>
         </div>
         <div className="form-section">
           <h3>Member app</h3>
           <div className="access-list">
-            <Toggle on={v.memberSelfSignup} set={(x) => setV({ ...v, memberSelfSignup: x })} label="Members can sign up on their own" sub="Anyone whose email matches a member here can create a login. When off, members need an invitation from you." />
+            <Toggle on={v.memberSelfSignup} set={(x) => setV({ ...v, memberSelfSignup: x })} label="Members can sign up on their own" sub="When off, members need an invitation." />
           </div>
         </div>
         <SaveBar dirty={dirty} onReset={() => setV(pick())} onSave={() => { setSettings(v); toast("Preferences saved"); }} />
@@ -338,84 +350,63 @@ export function SettingsRates() {
   const { state, setSettings, toast } = useStore();
   const saved = ratesOf(state.settings);
   const [d, setD] = useState<RateDraft>(() => toDraft(saved));
+  const [more, setMore] = useState(false);
   const card = fromDraft(d);
   const dirty = JSON.stringify(card) !== JSON.stringify(saved) || !state.settings.rates;
   const [len, setLen] = useState("34");
-  const [nights, setNights] = useState("3");
   const L = parseFloat(len) || 0;
-  const N = Math.max(1, Math.round(Number(nights) || 1));
 
-  const num = (k: keyof RateDraft, label: string, unit: string, hint?: string) => (
-    <Field label={label} hint={hint}>
-      <div className="unit"><input inputMode="decimal" value={d[k] as string} onChange={(e) => setD({ ...d, [k]: e.target.value.replace(/[^\d.]/g, "") })} /><span>{unit}</span></div>
-    </Field>
+  const input = (k: keyof RateDraft, unit: string, label: string) => (
+    <div className="unit"><input inputMode="decimal" aria-label={label} value={d[k] as string} onChange={(e) => setD({ ...d, [k]: e.target.value.replace(/[^\d.]/g, "") })} /><span>{unit}</span></div>
   );
-
-  const examples: { label: string; q: ReturnType<typeof estimate> }[] = L ? [
-    { label: `${N} night${N === 1 ? "" : "s"}`, q: estimate(card, { term: "stay", length: L, nights: N, power: "30A" }) },
-    { label: "One month", q: estimate(card, { term: "monthly", length: L, months: 1, power: "30A" }) },
-    { label: `Season (${card.seasonLabel || "season"})`, q: estimate(card, { term: "seasonal", length: L }) },
-    { label: "Annual slip", q: estimate(card, { term: "annual", length: L }) },
-  ] : [];
+  const row = (k: keyof RateDraft, label: string, unit = "$ per ft") => (
+    <div className="rate-row" key={k}><span>{label}</span>{input(k, unit, label)}</div>
+  );
+  const night = L ? estimate(card, { term: "stay", length: L, nights: 1, power: "30A" }).total : 0;
+  const month = L ? estimate(card, { term: "monthly", length: L, months: 1, power: "30A" }).total : 0;
+  const year = L ? estimate(card, { term: "annual", length: L }).total : 0;
 
   return (
     <>
-      <PageHead title="Rates" sub="Used for new reservations, quotes and service labor. Changing them doesn't change reservations already made." />
-      <div className="rates-layout">
-        <div className="card card-pad settings-card">
-          <div className="form-section">
-            <h3>Visiting boats</h3>
-            <div className="form-grid three">
-              {num("nightly", "Per night", "$/ft")}
-              {num("weekly", "Per week", "$/ft", "Used when it's cheaper than nights")}
-              {num("monthly", "Per month", "$/ft")}
-            </div>
-            <div className="access-list" style={{ marginTop: 16 }}>
+      <PageHead title="Rates" sub="Used for new reservations and quotes. Reservations already made keep their price." />
+      <div className="card card-pad settings-card rates-card">
+        <div className="form-section">
+          <h3>Slip price per foot of boat</h3>
+          {row("nightly", "Night")}
+          {row("weekly", "Week")}
+          {row("monthly", "Month")}
+          {row("seasonal", "Season")}
+          {row("annual", "Year")}
+        </div>
+        <div className="form-section">
+          <h3>Shore power per night</h3>
+          {row("power30", "30 amp", "$")}
+          {row("power50", "50 amp", "$")}
+        </div>
+        <div className="rate-example-line">
+          A <span className="unit inline"><input inputMode="decimal" aria-label="Boat length" value={len} onChange={(e) => setLen(e.target.value)} /><span>ft</span></span> boat pays
+          {L ? <> <b>{usd(night)}</b> a night, <b>{usd(month)}</b> a month and <b>{usd(year)}</b> a year, with power.</> : " …"}
+        </div>
+        <button type="button" className="link more-toggle" onClick={() => setMore(!more)}>{more ? "Fewer options" : "More options"}</button>
+        {more && (
+          <div className="form-section" style={{ marginTop: 16 }}>
+            <div className="access-list" style={{ marginBottom: 18 }}>
               <div className="access-row">
-                <div className="grow"><div className="cell-main">Weekly and monthly prices for longer stays</div><div className="small muted">A 9-night stay is priced as a week plus 2 nights, if that's cheaper.</div></div>
-                <button type="button" role="switch" aria-checked={d.longStayDiscounts} aria-label="Weekly and monthly prices" className={`switch ${d.longStayDiscounts ? "on" : ""}`} onClick={() => setD({ ...d, longStayDiscounts: !d.longStayDiscounts })}><span /></button>
+                <div className="grow"><div className="cell-main">Use week and month prices for longer stays</div><div className="small muted">Off: every stay is priced per night.</div></div>
+                <button type="button" role="switch" aria-checked={d.longStayDiscounts} aria-label="Week and month prices" className={`switch ${d.longStayDiscounts ? "on" : ""}`} onClick={() => setD({ ...d, longStayDiscounts: !d.longStayDiscounts })}><span /></button>
               </div>
             </div>
-          </div>
-          <div className="form-section">
-            <h3>Slip holders</h3>
             <div className="form-grid three">
-              {num("seasonal", "Season", "$/ft")}
               <Field label="Season runs"><input value={d.seasonLabel} onChange={(e) => setD({ ...d, seasonLabel: e.target.value })} placeholder="May to October" /></Field>
-              {num("annual", "Annual", "$/ft")}
+              <Field label="100 amp, per night">{input("power100", "$", "100 amp")}</Field>
+              <Field label="Minimum length" hint="Smaller boats pay for this length">{input("minLength", "ft", "Minimum length")}</Field>
+              <Field label="Multihull extra">{input("multihullPct", "%", "Multihull extra")}</Field>
+              <Field label="Tax">{input("taxPct", "%", "Tax")}</Field>
+              <Field label="Service labor">{input("laborRate", "$/h", "Service labor")}</Field>
             </div>
           </div>
-          <div className="form-section">
-            <h3>Shore power, per night</h3>
-            <div className="form-grid three">
-              {num("power30", "30 amp", "$")}
-              {num("power50", "50 amp", "$")}
-              {num("power100", "100 amp", "$")}
-            </div>
-          </div>
-          <div className="form-section">
-            <h3>Other</h3>
-            <div className="form-grid three">
-              {num("minLength", "Minimum length", "ft", "Smaller boats pay for this length")}
-              {num("multihullPct", "Multihull extra", "%", "Added to the slip fee")}
-              {num("taxPct", "Tax", "%")}
-              {num("laborRate", "Service labor", "$/h", "For new work orders")}
-            </div>
-          </div>
-          <SaveBar dirty={dirty} onReset={() => setD(toDraft(saved))} onSave={() => { setSettings({ rates: card, transientRate: card.nightly }); toast("Rates saved"); }} />
-        </div>
-
-        <div className="card card-pad rates-preview">
-          <h3 className="card-h3">See what a boat pays</h3>
-          <div className="form-grid" style={{ gridTemplateColumns: "1fr 1fr", marginBottom: 16 }}>
-            <Field label="Boat length"><div className="unit"><input inputMode="decimal" value={len} onChange={(e) => setLen(e.target.value)} /><span>ft</span></div></Field>
-            <Field label="Nights"><input inputMode="numeric" value={nights} onChange={(e) => setNights(e.target.value)} /></Field>
-          </div>
-          {examples.length === 0 ? <div className="empty-inline">Enter a length.</div> : examples.map((x) => (
-            <div key={x.label} className="rate-example"><span>{x.label}</span><b>{usd(x.q.total)}</b></div>
-          ))}
-          <p className="small muted" style={{ marginTop: 12 }}>Nights and month include 30 amp power. Prices update as you type, before you save.</p>
-        </div>
+        )}
+        <SaveBar dirty={dirty} onReset={() => setD(toDraft(saved))} onSave={() => { setSettings({ rates: card, transientRate: card.nightly }); toast("Rates saved"); }} />
       </div>
     </>
   );

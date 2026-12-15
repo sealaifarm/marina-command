@@ -58,19 +58,14 @@ export function MemberAccess({ c }: { c: Customer }) {
       <h3>Member app</h3>
       <div className="member-access">
         <span className={`ma-ic ${hasLogin ? "on" : ""}`}><Smartphone /></span>
-        <div className="grow">
-          <div className="strong">{hasLogin ? `${c.firstName} has their own login` : status?.invitedAt ? "Invitation sent" : "Not set up yet"}</div>
-          <div className="small muted">
-            {hasLogin ? "They can report issues, follow service work and upload documents."
-              : status?.invitedAt ? `Sent ${timeAgoLc(status.invitedAt)}${status.expiresAt && new Date(status.expiresAt) < new Date() ? ". The link has expired" : ""}.`
-              : `Invite ${c.firstName} to see their slip, follow service on their boat and upload insurance.`}
-          </div>
+        <div className="grow small">
+          {hasLogin ? "Using the app"
+            : status?.invitedAt ? `Invited ${timeAgoLc(status.invitedAt)}${status.expiresAt && new Date(status.expiresAt) < new Date() ? ", link expired" : ""}`
+            : "Not invited yet"}
         </div>
-      </div>
-      <div className="row" style={{ gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-        {!hasLogin && <button className="btn sm" disabled={busy} onClick={() => void invite()}><Send />{busy ? "Sending…" : status?.invitedAt ? "Send again" : "Invite to the member app"}</button>}
-        {!isCloud && <button className="btn sm ghost" onClick={openAsMember}><ExternalLink />See {c.firstName}'s app</button>}
-        {hasLogin && isCloud && <button className="btn sm ghost danger" onClick={() => setRemoving(true)}>Turn off login</button>}
+        {!hasLogin && <button className="btn sm" disabled={busy} onClick={() => void invite()}><Send />{busy ? "Sending…" : status?.invitedAt ? "Send again" : "Invite"}</button>}
+        {!isCloud && <button className="btn sm ghost" onClick={openAsMember} title={`See ${c.firstName}'s app`}><ExternalLink />See app</button>}
+        {hasLogin && isCloud && <button className="btn sm ghost danger" onClick={() => setRemoving(true)}>Turn off</button>}
       </div>
 
       {linkBox && (

@@ -373,7 +373,7 @@ export function buildDemo(): State {
         { id: D("area1"), text: "Fuel dock", x: 180, y: -265, w: 160, h: 26, color: "blue" },
       ],
       rates: defaultRates(3.5),
-      requireInsurance: true,
+      requiredDocs: ["Insurance"],
       insuranceMinimum: 300000,
       docReminderDays: 30,
       memberSelfSignup: true,
@@ -415,7 +415,7 @@ export function upgradeDemo(s: State): State {
     walks: [...s.walks, ...extra.walks.filter((w) => !have.has(w.id))],
     tasks: [...s.tasks, ...extra.tasks.filter((t) => !s.tasks.some((x) => x.id === t.id))],
     reports: s.reports.map((r) => (r.id === D("rp1") && !r.workOrderId ? { ...r, status: "Reviewed", workOrderId: D("wo1021"), source: "app" } : r)),
-    settings: { rates: defaultRates(s.settings.transientRate), requireInsurance: true, insuranceMinimum: 300000, docReminderDays: 30, memberSelfSignup: true, ...s.settings },
+    settings: { rates: defaultRates(s.settings.transientRate), requiredDocs: ["Insurance"], insuranceMinimum: 300000, docReminderDays: 30, memberSelfSignup: true, ...s.settings },
     memberLogins: s.memberLogins ?? s.customers.filter((c) => c.id.startsWith("demo-")).slice(0, 4).map((c) => c.id),
   };
 }

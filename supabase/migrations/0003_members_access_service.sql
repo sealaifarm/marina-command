@@ -110,7 +110,12 @@ $$;
 create or replace function public.staff_can_read(m uuid, k text)
 returns boolean language sql stable security definer set search_path = public as $$
   select is_member(m) and case k
+    -- each module's own records stay with the people who use it; names, boats, slips and the
+    -- schedule stay readable to all staff because every page shows them
     when 'leads' then staff_has_any(m, '{/customers/leads}')
+    when 'documents' then staff_has_any(m, '{/customers,/customers/documents}')
+    when 'workOrders' then staff_has_any(m, '{/service,/service/hours,/marina/review}')
+    when 'contacts' then staff_has_any(m, '{/marina/contacts}')
     else true
   end;
 $$;
@@ -271,7 +276,8 @@ begin
         'id', mar.id, 'name', mar.name,
         'phone', coalesce(mar.settings ->> 'phone', ''), 'email', coalesce(mar.settings ->> 'email', ''),
         'address', coalesce(mar.settings ->> 'address', ''),
-        'requireInsurance', coalesce((mar.settings ->> 'requireInsurance')::boolean, true),
+        'requiredDocs', coalesce(mar.settings -> 'requiredDocs',
+          case when coalesce((mar.settings ->> 'requireInsurance')::boolean, false) then '["Insurance"]'::jsonb else '[]'::jsonb end),
         'insuranceMinimum', coalesce((mar.settings ->> 'insuranceMinimum')::numeric, 0),
         'docReminderDays', coalesce((mar.settings ->> 'docReminderDays')::int, 30))
       from marinas mar where mar.id = m),

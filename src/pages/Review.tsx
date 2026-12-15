@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useNavigate } from "react-router-dom";
-import { Camera, Check, ClipboardList, Wrench } from "lucide-react";
+import { Camera, Check, ClipboardList, MessageSquareWarning, Wrench } from "lucide-react";
 import { useStore, findingTaskDraft } from "../data/store";
 import { allFindings, byId, type Finding } from "../data/selectors";
 import type { CustomerReport } from "../data/types";
@@ -80,7 +80,7 @@ export default function ReviewPage() {
 
   return (
     <>
-      <PageHead title="Review" />
+      <PageHead title="Review" actions={<button className="btn" onClick={() => ui.reportIssue()}><MessageSquareWarning />Report an issue</button>} />
       <div className="filters">
         {([["all", "All"], ["requests", "Reports"], ["findings", "Dock walk findings"]] as const).map(([k, l]) => (
           <button key={k} className={`pill ${type === k ? "active" : ""}`} onClick={() => setType(k)}>{l} <span className="count">{count(k)}</span></button>

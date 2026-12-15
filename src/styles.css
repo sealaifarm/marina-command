@@ -1296,3 +1296,48 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
   .wo-step-l { display: none; overflow-wrap: normal; }
   .wo-step.current .wo-step-l { display: block; white-space: nowrap; font-size: 11.5px; }
 }
+
+/* + beside a section title */
+.add-btn { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; flex: none; transition: background .12s, border-color .12s; text-transform: none; }
+.add-btn:hover { background: var(--gray-soft); border-color: var(--ink-faint); }
+.add-btn svg { width: 15px; height: 15px; }
+
+/* a missing document in the member drawer */
+.d-missing { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--status-lost); padding: 2px 0 10px; }
+.d-missing svg { width: 15px; height: 15px; }
+.member-access { align-items: center; }
+.member-access .grow.small { margin-top: 0; color: var(--ink-muted); }
+
+/* searchable member picker */
+.picker { position: relative; }
+.picker-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 13px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); font-size: 13.5px; color: var(--ink); cursor: pointer; text-align: left; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.picker-btn:hover { border-color: var(--ink-faint); }
+.picker-btn svg { width: 15px; height: 15px; color: var(--ink-faint); flex: none; }
+.picker-input { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--ink-faint); background: var(--surface); }
+.picker-input svg { width: 15px; height: 15px; color: var(--ink-faint); flex: none; }
+.field .picker-input input { border: 0; padding: 11px 0; }
+.picker-list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 6px); max-height: 280px; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-drawer); padding: 6px; }
+.picker-opt { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 10px; border-radius: 9px; border: 0; background: none; cursor: pointer; text-align: left; font-size: 13.5px; text-transform: none; letter-spacing: 0; color: var(--ink); font-weight: 500; }
+.picker-opt.hi { background: var(--gray-soft); }
+.picker-opt.on .strong::after { content: " ✓"; color: var(--status-won); }
+.picker-none { padding: 12px 10px; font-size: 13px; color: var(--ink-muted); text-transform: none; letter-spacing: 0; font-weight: 500; }
+
+/* dragging a file over a drop box */
+.file-drop.over, .mb-file.over { border-color: var(--status-new); background: var(--status-new-soft); }
+
+/* Rates: a short price list */
+.rates-card { max-width: 620px; }
+.rate-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--border-soft); font-size: 14px; font-weight: 600; }
+.rate-row:first-of-type { border-top: 0; }
+.rate-row .unit { width: 190px; flex: none; }
+.rate-row input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); font-size: 14px; }
+.rate-example-line { background: var(--bg); border-radius: 14px; padding: 14px 16px; font-size: 14px; line-height: 2; color: var(--ink-muted); }
+.rate-example-line b { color: var(--ink); }
+.unit.inline { display: inline-flex; width: 92px; vertical-align: middle; margin: 0 2px; }
+.unit.inline input { padding: 6px 10px; border-radius: 9px; border: 1px solid var(--border); width: 100%; font-size: 14px; }
+.more-toggle { margin-top: 16px; display: inline-block; }
+/* Preferences: a little more air */
+.settings-card .form-section { padding-bottom: 28px; margin-bottom: 28px; }
+.settings-card .form-section h3 { margin-bottom: 18px; }
+.rate-row .unit input { padding-right: 72px; } .unit.inline input { padding-right: 28px; }
+.notes-read { white-space: pre-wrap; font-size: 13.5px; line-height: 1.6; padding: 12px 14px; background: var(--bg); border-radius: 12px; }

@@ -166,3 +166,9 @@
   .mb-slip { grid-template-columns: 1fr; }
   .mb-progress-steps span { font-size: 10px; }
 }
+.mb-doc-status { display: flex; gap: 14px; align-items: flex-start; }
+.mb-doc-status .ic { width: 46px; height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0; }
+.mb-doc-status .grow { flex: 1; min-width: 0; }
+.mb-doc-status b { display: block; font-size: 16.5px; font-weight: 800; }
+.mb-doc-status small { display: block; font-size: 14px; color: var(--mb-muted, #667085); margin-top: 3px; line-height: 1.45; }
+.mb-doc-status .cp-btn.sm { margin-top: 12px; padding: 10px 16px; font-size: 14.5px; width: auto; }

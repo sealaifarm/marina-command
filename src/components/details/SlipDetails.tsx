@@ -4,10 +4,10 @@ import { useStore } from "../../data/store";
 import { byId, fullName, money, nextArrival, occupant, tempAvailability, openTasksForSlip, reservationTotal, slipStatus, STATUS_META, walkEntryHasProblem, resBoat, resGuest } from "../../data/selectors";
 import { fmtDate, fmtDay, relDay, today, relDayLc } from "../../lib/date";
 import { DField, LinkCard, Modal, Field } from "../ui";
-import { ContactButtons, History, NotesBox, useGo, type HistoryRow } from "./common";
+import { ContactButtons, History, NotesBox, useCan, useGo, type HistoryRow } from "./common";
 import { useUI } from "../Layout";
 import { CheckInButton, CheckOutButton } from "../../pages/Reservations";
-import { canOpen } from "../../lib/access";
+import { canOpen, EDIT_MAP, EDIT_PAGES } from "../../lib/access";
 
 export function SlipHeader({ slipId }: { slipId: string }) {
   const { state } = useStore();
@@ -189,6 +189,7 @@ export function SlipBody({ slipId, inDrawer }: { slipId: string; inDrawer: boole
 
 export function SlipActions({ slipId }: { slipId: string }) {
   const { state, update, log } = useStore();
+  const can = useCan();
   const ui = useUI();
   const [oos, setOos] = useState(false);
   const [reason, setReason] = useState("");
@@ -198,11 +199,11 @@ export function SlipActions({ slipId }: { slipId: string }) {
   const arriving = nextArrival(state, slip.id, 0);
   return (
     <>
-      {(!occ || slipStatus(state, slip) === "temp") && !slip.maintenance && (
+      {can("/reservations") && (!occ || slipStatus(state, slip) === "temp") && !slip.maintenance && (
         <button className="btn primary" onClick={() => ui.newReservation({ slipId: slip.id })}><CalendarPlus />Reserve</button>
       )}
-      <button className="btn" onClick={() => ui.newTask({ slipId: slip.id })}><ClipboardList />Add task</button>
-      {!slip.maintenance && !arriving && (
+      {can(EDIT_PAGES.task) && <button className="btn" onClick={() => ui.newTask({ slipId: slip.id })}><ClipboardList />Add task</button>}
+      {can(["/marina/map", "/marina/docks", EDIT_MAP]) && !slip.maintenance && !arriving && (
         <button className="btn ghost push" onClick={() => setOos(true)}><Ban />Mark unavailable</button>
       )}
       {oos && (

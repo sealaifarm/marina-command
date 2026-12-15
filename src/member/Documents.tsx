@@ -4,7 +4,7 @@ import { useMember } from "./MemberApp";
 import { FilePick, FileView, fmtDayLong, fmtWhen, Sheet, SheetForm, useBoatName } from "./ui";
 import type { DocKind } from "../data/types";
 import type { Portal } from "./api";
-import { COVER_META, coverState, daysLeft, DOC_KINDS, expiryText } from "../lib/documents";
+import { daysLeft, DOC_KINDS, docNoun, expiryText, memberStatus, statusText, type KindStatus } from "../lib/documents";
 import { fmtSize } from "../lib/files";
 
 type Doc = Portal["documents"][number];
@@ -17,38 +17,36 @@ const STATUS_PILL: Record<Doc["status"], { cls: string; label: string }> = {
 
 export function MemberDocuments() {
   const { portal: p } = useMember();
-  const [upload, setUpload] = useState<DocKind | null>(null);
+  const [upload, setUpload] = useState<{ kind: DocKind; fixed: boolean } | null>(null);
   const [view, setView] = useState<Doc | null>(null);
-  const cover = coverState(p.documents, p.marina);
-  const meta = COVER_META[cover.state];
-  const needs = p.marina.requireInsurance && p.slips.length > 0;
+  const status = memberStatus(p.documents, p.marina, p.slips.length > 0);
+  const required = p.slips.length > 0 ? p.marina.requiredDocs : [];
+  const tone = (k: KindStatus) => (k.state === "ok" ? "green" : k.state === "pending" ? "blue" : k.state === "expiring" ? "amber" : "red");
+  const line = (k: KindStatus) =>
+    k.state === "ok" ? (k.doc?.expiresOn ? `Good through ${fmtDayLong(k.doc.expiresOn)}.` : "On file.")
+    : k.state === "missing" ? `${p.marina.name} needs one for every slip.${k.kind === "Insurance" && p.marina.insuranceMinimum ? ` At least $${p.marina.insuranceMinimum.toLocaleString("en-US")} liability.` : ""}`
+    : k.state === "pending" ? "The office will check it soon."
+    : k.state === "rejected" ? "The office couldn't accept the last one. See the note below."
+    : "Please upload the new one.";
   return (
     <>
       <div className="mb-hello">
         <h1>Documents</h1>
-        <p>Your insurance and boat papers, in one place.</p>
+        <p>{required.length ? `${p.marina.name} needs: ${required.map((k) => docNoun(k)).join(", ")}.` : "Your boat papers, in one place."}</p>
       </div>
 
-      <div className="mb-card" style={{ display: "flex", gap: 16, alignItems: "center" }}>
-        <span className={`ic ${cover.state === "ok" ? "green" : cover.state === "pending" ? "blue" : cover.state === "expiring" ? "amber" : "red"}`} style={{ width: 54, height: 54, borderRadius: 16, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", flexShrink: 0 }}>
-          {cover.state === "ok" ? <ShieldCheck /> : <ShieldAlert />}
-        </span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: 18 }}>{cover.state === "ok" ? "Your insurance is on file" : meta.label}</div>
-          <div className="mb-sub" style={{ fontSize: 14.5 }}>
-            {cover.state === "ok" && cover.doc?.expiresOn ? `Good through ${fmtDayLong(cover.doc.expiresOn)}.`
-              : cover.state === "missing" ? (needs ? `${p.marina.name} needs current insurance for every slip.${p.marina.insuranceMinimum ? ` At least $${p.marina.insuranceMinimum.toLocaleString("en-US")} liability.` : ""}` : "Upload your insurance certificate when you have it.")
-              : cover.state === "pending" ? "The office will check it soon. We'll show it here when it's approved."
-              : cover.state === "rejected" ? "The office couldn't accept the last certificate. See the note below."
-              : `${expiryText(cover.days)}. Please upload your renewal.`}
+      {status.items.filter((k) => required.includes(k.kind) || k.state !== "ok").map((k) => (
+        <div key={k.kind} className="mb-card mb-doc-status">
+          <span className={`ic ${tone(k)}`}>{k.state === "ok" ? <ShieldCheck /> : <ShieldAlert />}</span>
+          <div className="grow">
+            <b>{k.state === "ok" ? `${k.kind}: all set` : statusText(k)}</b>
+            <small>{line(k)}</small>
+            {k.state !== "ok" && k.state !== "pending" && <button className="cp-btn sm" onClick={() => setUpload({ kind: k.kind, fixed: true })}>Upload {docNoun(k.kind)}</button>}
           </div>
         </div>
-      </div>
-      {cover.state !== "ok" && cover.state !== "pending" && (
-        <button className="cp-btn" onClick={() => setUpload("Insurance")}>Upload insurance certificate</button>
-      )}
+      ))}
 
-      <h2 className="mb-h2">On file <button onClick={() => setUpload("Other")}><Plus size={15} style={{ verticalAlign: -3 }} /> Add</button></h2>
+      <h2 className="mb-h2">On file <button onClick={() => setUpload({ kind: "Other", fixed: false })}><Plus size={15} style={{ verticalAlign: -3 }} /> Add a document</button></h2>
       <div className="mb-card flush">
         {p.documents.length === 0 && <div className="mb-empty">Nothing yet.</div>}
         {p.documents.map((d) => {
@@ -68,7 +66,7 @@ export function MemberDocuments() {
         })}
       </div>
 
-      {upload && <UploadSheet kind={upload} onClose={() => setUpload(null)} />}
+      {upload && <UploadSheet kind={upload.kind} fixed={upload.fixed} onClose={() => setUpload(null)} />}
       {view && <DocSheet doc={view} onClose={() => setView(null)} />}
     </>
   );
@@ -105,7 +103,7 @@ function DocSheet({ doc, onClose }: { doc: Doc; onClose: () => void }) {
   );
 }
 
-export function UploadSheet({ kind: initial, onClose }: { kind: DocKind; onClose: () => void }) {
+export function UploadSheet({ kind: initial, fixed, onClose }: { kind: DocKind; fixed?: boolean; onClose: () => void }) {
   const { portal: p, api, act } = useMember();
   const [kind, setKind] = useState<DocKind>(initial);
   const [file, setFile] = useState<File | null>(null);
@@ -117,7 +115,7 @@ export function UploadSheet({ kind: initial, onClose }: { kind: DocKind; onClose
   const [boatId, setBoatId] = useState<string | null>(p.boats.find((b) => b.slipId)?.id ?? p.boats[0]?.id ?? null);
   const ins = kind === "Insurance";
   return (
-    <Sheet title={ins ? "Upload insurance" : "Upload a document"} onClose={onClose}>
+    <Sheet title={fixed ? `Upload ${docNoun(kind)}` : "Upload a document"} onClose={onClose}>
       <SheetForm submitLabel="Send to the office" onSubmit={async () => {
         if (!file) throw new Error("Please choose the file or take a photo of it.");
         if ((ins || kind === "Registration") && !expiresOn) throw new Error("Please add the date it expires. It's printed on the certificate.");
@@ -125,13 +123,13 @@ export function UploadSheet({ kind: initial, onClose }: { kind: DocKind; onClose
         await act(() => api.addDocument({ kind, title: kind === "Other" ? title : kind, expiresOn, carrier, policyNumber, liability, boatId, file }), "Sent. The office will review it.");
         onClose();
       }}>
-        {initial !== "Insurance" && (
+        {!fixed && (
           <div className="cp-field">
             <label>What is it?</label>
             <div className="cp-choices">{DOC_KINDS.map((k) => <button type="button" key={k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}>{k}</button>)}</div>
           </div>
         )}
-        <FilePick file={file} onFile={setFile} label={ins ? "Choose your certificate" : "Choose the file"} hint="A PDF, or a clear photo of the page" />
+        <FilePick file={file} onFile={setFile} label="Choose the file" hint="A PDF, or a clear photo of the page" />
         {kind === "Other" && (
           <div className="cp-field"><label htmlFor="t">Name</label><input id="t" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example: Survey 2026" /></div>
         )}

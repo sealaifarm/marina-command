@@ -17,7 +17,7 @@ import { isCloud } from "../lib/supabase";
 import { notifyMember } from "../data/cloud";
 import { useMarinas } from "../components/CloudGate";
 import { useUI } from "../components/Layout";
-import { Avatar, Confirm, Empty, Field, Modal, PageHead, Pill, PriorityPill, SlipChip, useClickOutside } from "../components/ui";
+import { AddButton, Avatar, Confirm, Empty, Field, Modal, PageHead, Pill, PriorityPill, SlipChip, useClickOutside } from "../components/ui";
 import { FilePreview } from "../components/details/DocumentDetails";
 import { ISSUE_LABEL } from "../components/ReportIssue";
 
@@ -467,7 +467,7 @@ function TimeCard({ w, onAdd, onStop }: { w: WorkOrder; onAdd: () => void; onSto
   const over = w.estimateHours ? logged > w.estimateHours : false;
   return (
     <div className="card card-pad">
-      <h3 className="card-h3">Time <button className="link" onClick={onAdd}>Add time</button></h3>
+      <h3 className="card-h3">Time <AddButton label="Add time" onClick={onAdd} /></h3>
       {w.timers.map((t) => (
         <div key={t.staffId} className="wo-timer">
           <span className="live-dot" /><b>{firstName(byId(state.staff, t.staffId))}</b> is working on it · {fmtClock(timerHours(t.startedAt))} so far

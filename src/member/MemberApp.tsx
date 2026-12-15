@@ -5,7 +5,7 @@ import { useSession, signOut } from "../lib/auth";
 import { isCloud } from "../lib/supabase";
 import { Splash } from "../components/CloudGate";
 import { claimMemberships, cloudApi, demoApi, demoMember, myMemberMarinas, setDemoMember, type MemberApi, type Portal } from "./api";
-import { coverState } from "../lib/documents";
+import { memberStatus } from "../lib/documents";
 import { MemberHome } from "./Home";
 import { MemberServicePage, MemberWorkOrder } from "./Service";
 import { MemberDocuments } from "./Documents";
@@ -118,8 +118,8 @@ function MemberShell({ api }: { api: MemberApi }) {
 
   const p = value.portal;
   const waiting = p.workOrders.filter((w) => w.approval?.state === "waiting").length;
-  const cover = coverState(p.documents, p.marina);
-  const docAlert = p.marina.requireInsurance && p.slips.length > 0 && cover.state !== "ok" && cover.state !== "pending" ? 1 : 0;
+  const docState = memberStatus(p.documents, p.marina, p.slips.length > 0).state;
+  const docAlert = docState !== "ok" && docState !== "pending" ? 1 : 0;
 
   return (
     <Ctx.Provider value={value}>

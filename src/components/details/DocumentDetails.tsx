@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
-import { Check, Download, FileText, RotateCcw, Trash2, Upload, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, Download, FileText, FileWarning, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import { useStore, uid } from "../../data/store";
 import type { Customer, DocKind, MemberDocument } from "../../data/types";
 import { byId, fullName } from "../../data/selectors";
 import { fileUrl, fmtSize, isImage, isPdf, removeFile, uploadFile, FILE_ACCEPT, checkFile, type SampleInfo } from "../../lib/files";
-import { coverState, COVER_META, daysLeft, DOC_KINDS, expiryText } from "../../lib/documents";
+import { daysLeft, DOC_KINDS, expiryText, memberDocStatus, statusText } from "../../lib/documents";
 import { fmtDate, nowISO, timeAgo } from "../../lib/date";
 import { useMarinas } from "../CloudGate";
-import { Confirm, DField, Field, Modal, Pill } from "../ui";
+import { AddButton, Confirm, DField, Field, Modal, Pill } from "../ui";
+import { MemberPicker } from "../MemberPicker";
+import { FileDrop } from "../FileDrop";
 import { useGo } from "./common";
 
 export const DOC_STATUS_CLS: Record<MemberDocument["status"], string> = { "Pending review": "sp-blue", Approved: "sp-green", Rejected: "sp-red" };
@@ -201,7 +203,6 @@ export function ReviewModal({ doc, onClose }: { doc: MemberDocument; onClose: ()
 export function UploadDocModal({ customerId, kind: k0 = "Insurance", onClose }: { customerId?: string; kind?: DocKind; onClose: () => void }) {
   const { state, add, update, log, toast, open } = useStore();
   const { currentId } = useMarinas();
-  const members = useMemo(() => state.customers.filter((c) => c.kind === "tenant").sort((a, b) => a.lastName.localeCompare(b.lastName)), [state.customers]);
   const [cid, setCid] = useState(customerId ?? "");
   const [kind, setKind] = useState<DocKind>(k0);
   const [file, setFile] = useState<File | null>(null);
@@ -248,21 +249,16 @@ export function UploadDocModal({ customerId, kind: k0 = "Insurance", onClose }: 
         {error && <div className="alert red" style={{ gridColumn: "1 / -1", marginBottom: 0 }}>{error}</div>}
         {!customerId && (
           <Field label="Member" span>
-            <select value={cid} onChange={(e) => setCid(e.target.value)} autoFocus>
-              <option value="">Choose a member…</option>
-              {members.map((c) => <option key={c.id} value={c.id}>{c.lastName}, {c.firstName}</option>)}
-            </select>
+            <MemberPicker value={cid} onChange={setCid} autoFocus />
           </Field>
         )}
         <Field label="Type" span>
           <div className="seg fill">{DOC_KINDS.map((x) => <button key={x} className={kind === x ? "on" : ""} onClick={() => setKind(x)}>{x}</button>)}</div>
         </Field>
         <Field label="File" span>
-          <label className={`file-drop ${file ? "has" : ""}`}>
-            <FileText />
-            <span>{file ? `${file.name} · ${fmtSize(file.size)}` : "Choose a PDF or photo"}</span>
-            <input type="file" accept={FILE_ACCEPT} onChange={(e) => { const f = e.target.files?.[0] ?? null; const p = f ? checkFile(f) : null; setError(p ?? ""); setFile(p ? null : f); }} />
-          </label>
+          <FileDrop className={`file-drop ${file ? "has" : ""}`} accept={FILE_ACCEPT} icon={<FileText />}
+            label={file ? `${file.name} · ${fmtSize(file.size)}` : "Drop a PDF or photo here, or click to choose"}
+            onFile={(f) => { const p = checkFile(f); setError(p ?? ""); setFile(p ? null : f); }} />
         </Field>
         {kind === "Other" && <Field label="Name" span><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Survey 2026" /></Field>}
         <Field label={kind === "Insurance" ? "Policy expires" : "Valid until"}><input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} /></Field>
@@ -279,23 +275,21 @@ export function UploadDocModal({ customerId, kind: k0 = "Insurance", onClose }: 
   );
 }
 
-/** For the member drawer: their insurance standing and documents. */
+/** For the member drawer: their documents, one line each, and what's missing. */
 export function MemberDocsSection({ c }: { c: Customer }) {
   const { state, open } = useStore();
   const [adding, setAdding] = useState(false);
-  const docs = state.documents.filter((d) => d.customerId === c.id && !d.archived);
-  const cover = coverState(docs, state.settings);
-  const meta = COVER_META[cover.state];
-  const reminder = state.settings.docReminderDays ?? 30;
   if (c.kind !== "tenant") return null;
+  const docs = state.documents.filter((d) => d.customerId === c.id && !d.archived);
+  const missing = memberDocStatus(state, c.id).items.filter((k) => k.state === "missing");
+  const reminder = state.settings.docReminderDays ?? 30;
   return (
     <div className="d-section">
-      <h3>Documents <button className="link" onClick={() => setAdding(true)}>Add</button></h3>
-      <div className="row" style={{ gap: 8, marginBottom: 10 }}>
-        <Pill cls={meta.cls}>{meta.label}</Pill>
-        {cover.doc?.expiresOn && cover.state !== "missing" && <span className="small muted">{expiryText(cover.days)}</span>}
-      </div>
-      {docs.length === 0 && <div className="empty-inline" style={{ paddingTop: 0 }}>Nothing on file.</div>}
+      <h3>Documents <AddButton label="Add a document" onClick={() => setAdding(true)} /></h3>
+      {docs.length === 0 && missing.length === 0 && <div className="empty-inline" style={{ paddingTop: 0 }}>None yet.</div>}
+      {missing.map((k) => (
+        <div key={k.kind} className="d-missing"><FileWarning />{statusText(k)}</div>
+      ))}
       {docs.map((d) => {
         const p = docPill(d, reminder);
         return (

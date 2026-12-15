@@ -1,19 +1,21 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LifeBuoy, Plus, ChevronRight, ClipboardList, FileWarning, FileCheck2, Footprints, MapPin, Wrench } from "lucide-react";
+import { LifeBuoy, Plus, ChevronRight, ClipboardList, FileWarning, FileCheck2, Footprints, MapPin, MessageSquareWarning, Wrench } from "lucide-react";
 import { useStore } from "../data/store";
 import type { Reservation } from "../data/types";
 import { byId, fullName, slipStatus, resBoat, resGuest } from "../data/selectors";
 import { reviewCount } from "./Review";
 import { addDays, fmtDate, timeAgo, today, relDayLc } from "../lib/date";
 import { canOpen, EDIT_MAP } from "../lib/access";
-import { memberCover, slipHolders } from "../lib/documents";
+import { memberDocStatus, slipHolders } from "../lib/documents";
+import { useUI } from "../components/Layout";
 import { SlipPicker } from "../components/SlipPicker";
 import { SlipChip } from "../components/ui";
 
 export default function Dashboard() {
   const { state, open, assignSlip, toast } = useStore();
   const nav = useNavigate();
+  const ui = useUI();
   const t = today();
   const [assigning, setAssigning] = useState<Reservation | null>(null);
   const me = byId(state.staff, state.currentUserId);
@@ -32,7 +34,7 @@ export default function Dashboard() {
   const needSlip = state.reservations.filter((r) => (r.status === "Confirmed" || r.status === "Pending") && !r.slipId && r.arrival <= addDays(t, 3));
   const toReview = reviewCount(state);
   const docsWaiting = state.documents.filter((d) => d.status === "Pending review" && !d.archived).length;
-  const covers = state.settings.requireInsurance ? slipHolders(state).map((c) => memberCover(state, c.id).state) : [];
+  const covers = slipHolders(state).map((c) => memberDocStatus(state, c.id).state);
   const insExpired = covers.filter((x) => x === "expired" || x === "rejected" || x === "missing").length;
   const insExpiring = covers.filter((x) => x === "expiring").length;
   const newService = state.workOrders.filter((w) => w.stage === "Requested" && w.approval.state !== "waiting" && !w.onHold).length;
@@ -44,8 +46,8 @@ export default function Dashboard() {
     ...(can("/reservations") ? needSlip.filter((r) => r.arrival !== t) : []).map((r) => ({ key: `ns${r.id}`, icon: <MapPin />, tone: "amber" as const, title: `${resBoat(state, r)?.name} needs a slip`, sub: `Arriving ${relDayLc(r.arrival)}`, go: () => setAssigning(r) })),
     ...(can("/service") && newService ? [{ key: "wo", icon: <Wrench />, tone: "blue" as const, title: `${newService === 1 ? "1 new service request" : `${newService} new service requests`}`, sub: "Waiting to be approved", go: () => nav("/service?view=board") }] : []),
     ...(can("/customers/documents") && docsWaiting ? [{ key: "docs", icon: <FileCheck2 />, tone: "blue" as const, title: `${docsWaiting === 1 ? "1 document" : `${docsWaiting} documents`} to review`, sub: "Sent in by members", go: () => nav("/customers/documents?show=review") }] : []),
-    ...(can("/customers/documents") && insExpired ? [{ key: "insx", icon: <FileWarning />, tone: "red" as const, title: `${people(insExpired)} without valid insurance`, sub: "Expired or not on file", go: () => nav("/customers/documents?show=attention") }] : []),
-    ...(can("/customers/documents") && insExpiring ? [{ key: "inse", icon: <FileWarning />, tone: "amber" as const, title: `${people(insExpiring)} with insurance running out`, sub: `In the next ${state.settings.docReminderDays ?? 30} days`, go: () => nav("/customers/documents?show=expiring") }] : []),
+    ...(can("/customers/documents") && insExpired ? [{ key: "insx", icon: <FileWarning />, tone: "red" as const, title: `${people(insExpired)} missing documents`, sub: "Expired, sent back or not on file", go: () => nav("/customers/documents?show=attention") }] : []),
+    ...(can("/customers/documents") && insExpiring ? [{ key: "inse", icon: <FileWarning />, tone: "amber" as const, title: `${people(insExpiring)} with documents running out`, sub: `In the next ${state.settings.docReminderDays ?? 30} days`, go: () => nav("/customers/documents?show=expiring") }] : []),
     ...(can("/marina/tasks") ? overdueTasks : []).map((x) => ({ key: `ot${x.id}`, icon: <ClipboardList />, tone: "red" as const, title: x.title, sub: `Overdue since ${relDayLc(x.due!)}`, go: () => open({ type: "task", id: x.id }) })),
   ];
 
@@ -57,6 +59,7 @@ export default function Dashboard() {
           <p>{fmtDate(t, { weekday: true, year: true })} · {state.settings.name}</p>
         </div>
         <div className="actions">
+          <button className="btn" onClick={() => ui.reportIssue()}><MessageSquareWarning />Report an issue</button>
           {can("/marina/dock-walks") && <button className="btn" onClick={() => nav("/marina/dock-walks")}><Footprints />Start a dock walk</button>}
         </div>
       </div>

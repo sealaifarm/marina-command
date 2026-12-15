@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useStore, uid } from "../data/store";
 import type { Priority } from "../data/types";
 import { byId, fullName } from "../data/selectors";
 import { makeWorkOrder, type WOPrefill } from "../lib/service";
+import { MemberPicker } from "./MemberPicker";
 import { Field, Modal } from "./ui";
 
 /** New work order: what, for whom, and who's on it. Everything else is filled in on the work order itself. */
@@ -19,7 +20,6 @@ export function WorkOrderForm({ prefill, onClose }: { prefill: WOPrefill; onClos
   const [priority, setPriority] = useState<Priority>(prefill.priority ?? "Normal");
   const [tried, setTried] = useState(false);
 
-  const members = useMemo(() => state.customers.filter((c) => c.kind === "tenant" || state.boats.some((b) => b.ownerId === c.id)).sort((a, b) => a.lastName.localeCompare(b.lastName)), [state.customers, state.boats]);
   const boats = state.boats.filter((b) => b.ownerId === customerId);
 
   const chooseMember = (id: string) => {
@@ -54,10 +54,7 @@ export function WorkOrderForm({ prefill, onClose }: { prefill: WOPrefill; onClos
           <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Bottom paint and zincs" />
         </Field>
         <Field label="Member">
-          <select value={customerId} onChange={(e) => chooseMember(e.target.value)}>
-            <option value="">No member (marina work)</option>
-            {members.map((c) => <option key={c.id} value={c.id}>{c.lastName}, {c.firstName}</option>)}
-          </select>
+          <MemberPicker value={customerId} onChange={chooseMember} emptyLabel="No member (marina work)" />
         </Field>
         <Field label="Boat">
           <select value={boatId} onChange={(e) => setBoatId(e.target.value)} disabled={!customerId}>

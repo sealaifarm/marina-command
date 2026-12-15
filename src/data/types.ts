@@ -465,7 +465,9 @@ export interface MarinaSettings {
   areas?: MapArea[];
   /** rate card; missing until a manager saves rates (defaults from transientRate) */
   rates?: RateCard;
-  /** slip holders must keep current insurance on file */
+  /** documents every slip holder must keep on file */
+  requiredDocs?: DocKind[];
+  /** older setting, read when requiredDocs isn't set: insurance required */
   requireInsurance?: boolean;
   /** minimum liability coverage, $ (0 = no minimum) */
   insuranceMinimum?: number;

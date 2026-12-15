@@ -29,6 +29,12 @@ export const ACCESS_MODULES: AccessModule[] = [
     ],
   },
   {
+    key: "reservations", label: "Reservations",
+    pages: [
+      { key: "/reservations", label: "Reservations" },
+    ],
+  },
+  {
     key: "customers", label: "Members",
     pages: [
       { key: "/customers", label: "Members" },
@@ -43,12 +49,6 @@ export const ACCESS_MODULES: AccessModule[] = [
     pages: [
       { key: "/service", label: "Work Orders" },
       { key: "/service/hours", label: "Hours" },
-    ],
-  },
-  {
-    key: "reservations", label: "Reservations",
-    pages: [
-      { key: "/reservations", label: "Reservations" },
     ],
   },
   { key: "reports", label: "Reports", pages: [{ key: "/reports", label: "Reports" }] },
@@ -70,6 +70,22 @@ export const ROLE_DEFAULTS: Record<Staff["role"], string[]> = {
 const MOVED: Record<string, string> = { "/marina/customer-reports": "/marina/review", "/customers/contacts": "/marina/contacts" };
 
 export const isManager = (s?: Staff) => s?.role === "Manager";
+
+/**
+ * Which pages let someone change each kind of record from its details panel.
+ * Mirrors staff_can_write in the database; people without one of these still see the record, read only.
+ */
+export const EDIT_PAGES: Record<string, string[]> = {
+  customer: ["/customers"],
+  boat: ["/customers", "/customers/boats"],
+  reservation: ["/reservations"],
+  task: ["/marina/tasks", "/marina/review", "/marina/dock-walks", "/service"],
+  report: ["/marina/review", "/marina/tasks", "/service"],
+  lead: ["/customers/leads"],
+  floatplan: ["/marina/float-plans"],
+  document: ["/customers", "/customers/documents"],
+  contact: ["/marina/contacts"],
+};
 
 export function allowedPages(s?: Staff): string[] {
   if (!s) return [];

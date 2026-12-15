@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { useStore } from "../data/store";
 import type { EntityRef } from "../data/types";
 import { useEscape } from "./ui";
+import { EDIT_PAGES } from "../lib/access";
+import { useCan } from "./details/common";
 import { SlipActions, SlipBody, SlipHeader } from "./details/SlipDetails";
 import * as R from "./details/Records";
 import * as F from "./details/FloatPlanDetails";
@@ -16,6 +18,7 @@ const COLL: Record<EntityRef["type"], "slips" | "customers" | "boats" | "reserva
 export function EntityDrawer() {
   const { state, drawer, back, closeDrawer } = useStore();
   const nav = useNavigate();
+  const can = useCan();
   const ref = drawer[drawer.length - 1];
   useEscape(() => { if (!document.querySelector(".modal")) closeDrawer(); }, !!ref);
   if (!ref) return null;
@@ -49,7 +52,7 @@ export function EntityDrawer() {
           <button className="icon-btn plain" onClick={closeDrawer} aria-label="Close"><X /></button>
         </div>
         <div className="drawer-body">{body}</div>
-        <div className="drawer-actions">{actions}</div>
+        {(!EDIT_PAGES[ref.type] || can(EDIT_PAGES[ref.type])) && <div className="drawer-actions">{actions}</div>}
       </aside>
     </>
   );

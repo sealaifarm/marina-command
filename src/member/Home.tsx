@@ -4,7 +4,7 @@ import { AlertTriangle, CalendarClock, Check, ChevronRight, FileUp, LifeBuoy, Ma
 import { useMember } from "./MemberApp";
 import { CATEGORIES, CATEGORY_LABEL, FilePick, fmtWhen, money, Sheet, SheetForm, StageProgress, Stepper } from "./ui";
 import { UploadSheet } from "./Documents";
-import { coverState, expiryText } from "../lib/documents";
+import { docNoun, memberStatus, statusText } from "../lib/documents";
 import { STAGE_LABEL_MEMBER } from "../lib/service";
 import type { ReportCategory } from "../data/types";
 
@@ -19,14 +19,14 @@ export function MemberHome() {
 
   const boat = p.boats.find((b) => b.slipId) ?? p.boats[0];
   const slip = p.slips.find((s) => s.id === boat?.slipId) ?? p.slips[0];
-  const cover = coverState(p.documents, p.marina);
+  const docs = memberStatus(p.documents, p.marina, p.slips.length > 0);
+  const docIssue = docs.items.filter((k) => k.state !== "ok").sort((a, b) => (a.state === "pending" ? 1 : 0) - (b.state === "pending" ? 1 : 0))[0];
   const waiting = p.workOrders.filter((w) => w.approval?.state === "waiting");
   const ready = p.workOrders.filter((w) => w.stage === "Ready");
   const active = p.workOrders.filter((w) => w.stage !== "Complete" && w.stage !== "Ready");
   const lastSeen = p.me.lastSeenAt ?? "";
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  const needsInsurance = p.marina.requireInsurance && p.slips.length > 0;
 
   return (
     <>
@@ -35,7 +35,7 @@ export function MemberHome() {
         <p>{p.marina.name}</p>
       </div>
 
-      {(p.floatPlans.length > 0 || waiting.length > 0 || ready.length > 0 || (needsInsurance && cover.state !== "ok")) && (
+      {(p.floatPlans.length > 0 || waiting.length > 0 || ready.length > 0 || !!docIssue) && (
         <div>
           {p.floatPlans.map((f) => (
             <button key={f.id} className="mb-alert green" disabled={backing === f.id} onClick={async () => { setBacking(f.id); await act(() => api.back(f.id), "Welcome back!").finally(() => setBacking(null)); }}>
@@ -57,12 +57,12 @@ export function MemberHome() {
               <ChevronRight className="go" />
             </button>
           ))}
-          {needsInsurance && cover.state !== "ok" && (
-            <button className={`mb-alert ${cover.state === "expiring" || cover.state === "pending" ? "amber" : "red"}`} onClick={() => (cover.state === "pending" ? nav("/member/documents") : setOpen("upload"))}>
-              <span className="ic">{cover.state === "pending" ? <CalendarClock /> : <ShieldAlert />}</span>
+          {docIssue && (
+            <button className={`mb-alert ${docIssue.state === "expiring" || docIssue.state === "pending" ? "amber" : "red"}`} onClick={() => nav("/member/documents")}>
+              <span className="ic">{docIssue.state === "pending" ? <CalendarClock /> : <ShieldAlert />}</span>
               <span>
-                <b>{cover.state === "missing" ? "Add your boat insurance" : cover.state === "expiring" ? `Your insurance ${expiryText(cover.days).toLowerCase()}` : cover.state === "expired" ? "Your insurance has expired" : cover.state === "rejected" ? "We need a new insurance certificate" : "The office is checking your insurance"}</b>
-                <small>{cover.state === "pending" ? "We'll let you know when it's approved." : "Upload your certificate. A photo of it is fine."}</small>
+                <b>{docIssue.state === "missing" ? `Add your ${docNoun(docIssue.kind)}` : docIssue.state === "rejected" ? `We need a new ${docNoun(docIssue.kind)}` : docIssue.state === "pending" ? `The office is checking your ${docNoun(docIssue.kind)}` : `Your ${statusText(docIssue).charAt(0).toLowerCase()}${statusText(docIssue).slice(1)}`}</b>
+                <small>{docIssue.state === "pending" ? "We'll let you know when it's approved." : "Upload it here. A photo is fine."}</small>
               </span>
               <ChevronRight className="go" />
             </button>
@@ -80,7 +80,7 @@ export function MemberHome() {
               {slip && <span>Up to {slip.length} ft</span>}
               {slip && slip.power.length > 0 && <span>{slip.power.join(" / ")} power</span>}
               {slip?.water && <span>Water</span>}
-              {needsInsurance && cover.state === "ok" && <span><ShieldCheck size={12} style={{ verticalAlign: -2, marginRight: 4 }} />Insured</span>}
+              {docs.items.length > 0 && docs.state === "ok" && <span><ShieldCheck size={12} style={{ verticalAlign: -2, marginRight: 4 }} />Papers in order</span>}
             </div>
           </div>
         </div>
@@ -90,7 +90,7 @@ export function MemberHome() {
         <button className="mb-action" onClick={() => setOpen("report")}><span className="ic red"><AlertTriangle /></span><b>Report an issue</b><small>Power, water, dock, anything</small></button>
         <button className="mb-action" onClick={() => setOpen("service")}><span className="ic purple"><Wrench /></span><b>Request service</b><small>Work on your boat</small></button>
         <button className="mb-action" onClick={() => setOpen("float")}><span className="ic blue"><LifeBuoy /></span><b>Going out</b><small>Leave a float plan</small></button>
-        <button className="mb-action" onClick={() => setOpen("upload")}><span className="ic dark"><FileUp /></span><b>Upload a document</b><small>Insurance, registration</small></button>
+        <button className="mb-action" onClick={() => setOpen("upload")}><span className="ic dark"><FileUp /></span><b>Upload a document</b><small>Insurance, registration, ID</small></button>
       </div>
 
       {active.length > 0 && (
@@ -143,7 +143,7 @@ export function MemberHome() {
       {open === "report" && <ReportSheet onClose={() => setOpen(null)} />}
       {open === "service" && <ServiceSheet onClose={() => setOpen(null)} />}
       {open === "float" && <FloatSheet onClose={() => setOpen(null)} />}
-      {open === "upload" && <UploadSheet kind="Insurance" onClose={() => setOpen(null)} />}
+      {open === "upload" && <UploadSheet kind={docs.items.find((k) => k.state === "missing" || k.state === "expired" || k.state === "rejected" || k.state === "expiring")?.kind ?? "Insurance"} onClose={() => setOpen(null)} />}
     </>
   );
 }
