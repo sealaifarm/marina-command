@@ -16,7 +16,7 @@ export function emptyState(): State {
       areas: [],
     },
     docks: [], slips: [], customers: [], boats: [], reservations: [], tasks: [], reports: [], walks: [],
-    leads: [], contacts: [], activity: [], floatPlans: [], documents: [], workOrders: [],
+    leads: [], contacts: [], activity: [], floatPlans: [], documents: [], workOrders: [], launches: [],
     staff: [{ id: "st1", name: "Manager", role: "Manager", email: "", phone: "", active: true }],
     currentUserId: "st1",
     publicCode: "demo",

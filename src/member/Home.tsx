@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, CalendarClock, Check, ChevronRight, FileUp, LifeBuoy, Mail, Phone, ShieldAlert, ShieldCheck, Sparkles, Wrench } from "lucide-react";
+import { AlertTriangle, CalendarClock, Check, ChevronRight, FileUp, LifeBuoy, Mail, Phone, ShieldAlert, ShieldCheck, Ship, Sparkles, Wrench } from "lucide-react";
 import { useMember } from "./MemberApp";
+import { LaunchCards, LaunchSheet } from "./Launch";
 import { CATEGORIES, CATEGORY_LABEL, FilePick, fmtWhen, money, Sheet, SheetForm, StageProgress, Stepper } from "./ui";
 import { UploadSheet } from "./Documents";
 import { docNoun, memberStatus, statusText } from "../lib/documents";
 import { STAGE_LABEL_MEMBER } from "../lib/service";
 import type { ReportCategory } from "../data/types";
 
-type Open = null | "report" | "service" | "float" | "upload";
+type Open = null | "report" | "service" | "float" | "upload" | "launch";
 
 export function MemberHome() {
   const { portal: p, api, act } = useMember();
@@ -19,7 +20,8 @@ export function MemberHome() {
 
   const boat = p.boats.find((b) => b.slipId) ?? p.boats[0];
   const slip = p.slips.find((s) => s.id === boat?.slipId) ?? p.slips[0];
-  const docs = memberStatus(p.documents, p.marina, p.slips.length > 0);
+  const rack = p.dryStack.boats.find((b) => b.id === boat?.id);
+  const docs = memberStatus(p.documents, p.marina, (p.slips.length > 0 || p.dryStack.boats.length > 0));
   const docIssue = docs.items.filter((k) => k.state !== "ok").sort((a, b) => (a.state === "pending" ? 1 : 0) - (b.state === "pending" ? 1 : 0))[0];
   const waiting = p.workOrders.filter((w) => w.approval?.state === "waiting");
   const ready = p.workOrders.filter((w) => w.stage === "Ready");
@@ -70,9 +72,11 @@ export function MemberHome() {
         </div>
       )}
 
+      <LaunchCards />
+
       {boat && (
         <div className="mb-slip">
-          <div className="mb-slip-id"><small>Slip</small><b>{slip?.id ?? "—"}</b></div>
+          {rack && !boat.slipId ? <div className="mb-slip-id"><small>Rack</small><b>{rack.rackSpot || "—"}</b></div> : <div className="mb-slip-id"><small>Slip</small><b>{slip?.id ?? "—"}</b></div>}
           <div style={{ position: "relative", zIndex: 1, minWidth: 0 }}>
             <div className="mb-slip-boat">{boat.name}</div>
             <div className="mb-slip-meta">{boat.make}{boat.length ? ` · ${boat.length} ft` : ""}{slip?.dockName ? ` · ${slip.dockName}` : ""}</div>
@@ -84,6 +88,10 @@ export function MemberHome() {
             </div>
           </div>
         </div>
+      )}
+
+      {p.dryStack.boats.length > 0 && (
+        <button className="cp-btn mb-launch-btn" onClick={() => setOpen("launch")}><Ship />Launch my boat</button>
       )}
 
       <div className="mb-actions">
@@ -140,6 +148,7 @@ export function MemberHome() {
         <p className="mb-sub" style={{ marginTop: 14, fontSize: 14 }}>In an emergency, call 911 or use VHF channel 16.</p>
       </div>
 
+      {open === "launch" && <LaunchSheet onClose={() => setOpen(null)} />}
       {open === "report" && <ReportSheet onClose={() => setOpen(null)} />}
       {open === "service" && <ServiceSheet onClose={() => setOpen(null)} />}
       {open === "float" && <FloatSheet onClose={() => setOpen(null)} />}

@@ -23,6 +23,7 @@ import { addDays, isoAt, today } from "../lib/date";
 import { defaultNumbering, shapeDock, shapeMarina } from "../lib/layout";
 import { defaultRates } from "../lib/rates";
 import { demoExtras } from "./demoExtra";
+import { demoDryStack } from "./demoDryStack";
 
 export const DEMO_PREFIX = "demo-";
 export const DEMO_DOCK_IDS = ["A", "B", "C"];
@@ -358,6 +359,7 @@ export function buildDemo(): State {
 
   const base = { customers, boats, slips, docks };
   const extra = demoExtras(base);
+  const dry = demoDryStack(["st2", "st5", "st1"]);
 
   return {
     settings: {
@@ -376,12 +378,14 @@ export function buildDemo(): State {
       requiredDocs: ["Insurance"],
       insuranceMinimum: 300000,
       docReminderDays: 30,
+      dryStackOpen: "07:00",
+      dryStackClose: "19:00",
       memberSelfSignup: true,
     },
     docks,
     slips,
-    customers,
-    boats,
+    customers: [...customers, ...dry.customers],
+    boats: [...boats, ...dry.boats],
     reservations,
     tasks: [...tasks, ...extra.tasks],
     reports,
@@ -391,8 +395,9 @@ export function buildDemo(): State {
     staff,
     activity,
     floatPlans,
-    documents: extra.documents,
+    documents: [...extra.documents, ...dry.documents],
     workOrders: extra.workOrders,
+    launches: dry.launches,
     currentUserId: "st1",
     publicCode: "demo",
     memberLogins: [member("A-02").id, member("A-05").id, member("B-08").id, member("C-07").id],
@@ -404,13 +409,22 @@ export function buildDemo(): State {
  * add them, so every page has something to show.
  */
 export function upgradeDemo(s: State): State {
-  const out = { ...s, documents: s.documents ?? [], workOrders: s.workOrders ?? [] };
+  const out = { ...s, documents: s.documents ?? [], workOrders: s.workOrders ?? [], launches: s.launches ?? [] };
+  // the dry stack came later: give a saved sample its racks
+  if (s.launches === undefined && hasDemo(s) && !s.boats.some((b) => b.dryStack)) {
+    const dry = demoDryStack(s.staff.filter((x) => x.active).map((x) => x.id));
+    out.customers = [...s.customers, ...dry.customers];
+    out.boats = [...s.boats, ...dry.boats];
+    out.launches = dry.launches;
+    out.documents = [...out.documents, ...dry.documents];
+    out.settings = { dryStackOpen: "07:00", dryStackClose: "19:00", ...s.settings };
+  }
   if (s.documents !== undefined || !hasDemo(s)) return out;
   const extra = demoExtras(s);
   const have = new Set(s.walks.map((w) => w.id));
   return {
     ...out,
-    documents: extra.documents,
+    documents: [...extra.documents, ...out.documents],
     workOrders: extra.workOrders,
     walks: [...s.walks, ...extra.walks.filter((w) => !have.has(w.id))],
     tasks: [...s.tasks, ...extra.tasks.filter((t) => !s.tasks.some((x) => x.id === t.id))],
@@ -464,6 +478,7 @@ export function removeDemo(s: State): State {
     floatPlans: keep(s.floatPlans ?? []).map((f) => ({ ...f, slipId: slipOk(f.slipId), boatId: f.boatId && boatIds.has(f.boatId) ? f.boatId : null, customerId: f.customerId && custIds.has(f.customerId) ? f.customerId : null })),
     documents: keep(s.documents ?? []).filter((d) => custIds.has(d.customerId)),
     workOrders: keep(s.workOrders ?? []).map((w) => ({ ...w, slipId: slipOk(w.slipId), boatId: w.boatId && boatIds.has(w.boatId) ? w.boatId : null, customerId: w.customerId && custIds.has(w.customerId) ? w.customerId : null })),
+    launches: keep(s.launches ?? []).filter((l) => boatIds.has(l.boatId)),
     memberLogins: (s.memberLogins ?? []).filter((id) => custIds.has(id)),
   };
 }
@@ -539,5 +554,6 @@ export function addDemo(s: State): State {
       timers: w.timers.map((t) => ({ ...t, staffId: me })),
       updates: w.updates.map((u) => ({ ...u, by: who(u.by) })),
     }))],
+    launches: [...(s.launches ?? []), ...(d.launches ?? []).map((l) => ({ ...l, launchedBy: l.launchedBy && who(l.launchedBy), retrievedBy: l.retrievedBy && who(l.retrievedBy) }))],
   };
 }

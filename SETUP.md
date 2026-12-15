@@ -5,7 +5,7 @@ With them it becomes the real multi-marina product.
 
 ## 1. Supabase
 1. Create a project at https://supabase.com.
-2. **SQL editor** → paste and run each file in `supabase/migrations/`, in order (`0001`, `0002`, `0003`). Run a new one whenever it is added; each is safe to run once on a live project.
+2. **SQL editor** → paste and run each file in `supabase/migrations/`, in order (`0001`, `0002`, `0003`, `0004`). Run a new one whenever it is added; each is safe to run once on a live project.
 3. **Authentication → URL configuration**
    - Site URL: your production URL (for example `https://marina-command.vercel.app`)
    - Redirect URLs: add `https://YOUR-DOMAIN/**`, `http://localhost:5173/**` and `http://localhost:3000/**`
@@ -54,6 +54,7 @@ npx vercel dev               # runs the site and the /api functions together on 
 - **Members (slip holders)** log in at `/member`. They never read the marina's data directly: a handful of database functions return only their own slip, boats, service, documents and requests, without staff notes. Staff invite a member from the member's drawer (Member app); with "Members can sign up on their own" turned on in Settings → Preferences, a member whose confirmed email matches their record can also sign up.
 - **Page access is enforced by the database**: a staff member who can't open a page can't read or change that page's data either, even outside the app.
 - **Files** (insurance certificates, photos) go to a private storage bucket, `marina-files`, created by migration `0003`. Members can only reach their own folder.
+- **Dry stack** (migration `0004`): boats marked as in the dry stack get a rack spot. Members ask for a launch in the app (only for their own rack boats, one per boat per day), can cancel it until it is launched, and can tell the crew they are heading back. Staff run the day from Dry Stack → Launches; every launch keeps its times for the log.
 - **Emails**: member invitations, work order updates shared with a member (members can turn these off in their profile) and document reminders all go through Resend.
 
 ## Tests

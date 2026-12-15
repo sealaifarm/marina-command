@@ -4,29 +4,14 @@ import { useStore } from "../data/store";
 import { fullName } from "../data/selectors";
 import { useClickOutside, useEscape } from "./ui";
 
+export interface PickItem { id: string; name: string; sub: string; hay: string }
+
 /**
  * Choose a member by typing part of their name, boat or slip.
  * Members are the marina's slip holders; a long list of names is hard to scroll, so it searches.
  */
-export function MemberPicker({
-  value, onChange, emptyLabel,
-}: {
-  value: string;
-  onChange: (id: string) => void;
-  /** offered at the top when choosing nobody is allowed, e.g. "No member (marina work)" */
-  emptyLabel?: string;
-  autoFocus?: boolean;
-}) {
+export function MemberPicker({ value, onChange, emptyLabel }: { value: string; onChange: (id: string) => void; emptyLabel?: string; autoFocus?: boolean }) {
   const { state } = useStore();
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const [hi, setHi] = useState(0);
-  /** the full list, shown only when asked for with the arrow key */
-  const [browse, setBrowse] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useClickOutside(box, () => setOpen(false), open);
-  useEscape(() => setOpen(false), open);
-
   const members = useMemo(() => {
     const boatsOf = new Map<string, { name: string; slipId: string | null }[]>();
     for (const b of state.boats) boatsOf.set(b.ownerId, [...(boatsOf.get(b.ownerId) ?? []), { name: b.name, slipId: b.slipId }]);
@@ -39,6 +24,29 @@ export function MemberPicker({
         return { id: c.id, name: `${c.lastName}, ${c.firstName}`, sub, hay: `${fullName(c)} ${c.lastName} ${sub}`.toLowerCase() };
       });
   }, [state.customers, state.boats]);
+  return <SearchPicker items={members} value={value} onChange={onChange} emptyLabel={emptyLabel} placeholder="Choose a member" search="Type a name, boat or slip" />;
+}
+
+/** A field that searches a list as you type; the list shows only while you type (or press the down arrow). */
+export function SearchPicker({
+  items, value, onChange, emptyLabel, placeholder, search,
+}: {
+  items: PickItem[];
+  value: string;
+  onChange: (id: string) => void;
+  /** offered at the top when choosing nothing is allowed, e.g. "No member (marina work)" */
+  emptyLabel?: string;
+  placeholder: string;
+  search: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [hi, setHi] = useState(0);
+  const [browse, setBrowse] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useClickOutside(box, () => setOpen(false), open);
+  useEscape(() => setOpen(false), open);
+  const members = items;
 
   const s = q.trim().toLowerCase();
   const list = s ? members.filter((m) => s.split(/\s+/).every((w) => m.hay.includes(w))) : members;
@@ -53,7 +61,7 @@ export function MemberPicker({
           <input
             autoFocus
             value={q}
-            placeholder="Type a name, boat or slip"
+            placeholder={search}
             onChange={(e) => { setQ(e.target.value); setHi(0); }}
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") { e.preventDefault(); setBrowse(true); setHi((h) => Math.min(h + 1, list.length - 1)); }
@@ -64,7 +72,7 @@ export function MemberPicker({
         </div>
       ) : (
         <button type="button" className="picker-btn" onClick={() => setOpen(true)}>
-          <span className={current ? "" : "faint"}>{current ? current.name : emptyLabel ?? "Choose a member"}</span>
+          <span className={current ? "" : "faint"}>{current ? current.name : emptyLabel ?? placeholder}</span>
           {current && emptyLabel ? <X onClick={(e) => { e.stopPropagation(); onChange(""); }} aria-label="Clear" /> : <ChevronDown />}
         </button>
       )}
@@ -77,7 +85,7 @@ export function MemberPicker({
               {m.sub && <span className="small muted">{m.sub}</span>}
             </button>
           ))}
-          {list.length === 0 && <div className="picker-none">No member matches "{q}"</div>}
+          {list.length === 0 && <div className="picker-none">Nothing matches "{q}"</div>}
         </div>
       )}
     </div>

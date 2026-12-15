@@ -1,9 +1,10 @@
-import type { CustomerReport, DocKind, DocStatus, FloatPlan, MemberDocument, Power, ReportCategory, State, WOQuote, WOStage, WorkOrder } from "../data/types";
+import type { Launch, LaunchStatus, CustomerReport, DocKind, DocStatus, FloatPlan, MemberDocument, Power, ReportCategory, State, WOQuote, WOStage, WorkOrder } from "../data/types";
 import { isCloud, sb } from "../lib/supabase";
 import { removeFile, uploadFile } from "../lib/files";
 import { nextWONumber } from "../lib/service";
 import { ratesOf } from "../lib/rates";
 import { requiredDocs } from "../lib/documents";
+import { addDays, today } from "../lib/date";
 
 /*
  * Everything the member app reads and does.
@@ -22,7 +23,17 @@ export interface Portal {
   requests: { id: string; category: ReportCategory; message: string; status: CustomerReport["status"]; slipId: string | null; createdAt: string; photo: string | null; workOrderId: string | null; taskDone: boolean | null }[];
   workOrders: { id: string; number: string; title: string; description: string; stage: WOStage; onHold: string | null; boatId: string | null; slipId: string | null; scheduledFor: string | null; checklistDone: number; checklistTotal: number; quote: WOQuote | null; approval: WorkOrder["approval"]; updates: { id: string; at: string; text: string; kind: string; stage: WOStage | null; byMember: boolean }[]; createdAt: string; completedAt: string | null }[];
   floatPlans: { id: string; boatName: string; destination: string; departAt: string; returnBy: string }[];
+  /** boats in the dry stack and their launches (last 30 days and ahead) */
+  dryStack: DryStack;
 }
+
+export interface DryStack {
+  open: string;
+  close: string;
+  boats: { id: string; name: string; rackSpot: string }[];
+  launches: { id: string; boatId: string; date: string; time: string; backBy: string | null; status: LaunchStatus; note: string; launchedAt: string | null; returningAt: string | null; retrievedAt: string | null }[];
+}
+export interface LaunchInput { boatId: string; date: string; time: string; backBy: string | null; note: string }
 
 export interface DocInput { kind: DocKind; title?: string; expiresOn: string; carrier: string; policyNumber: string; liability: string; boatId: string | null; file: File }
 export interface PlanInput { boatId: string; destination: string; departAt: string; returnBy: string; people: number; emergencyName: string; emergencyPhone: string; notes: string }
@@ -38,6 +49,9 @@ export interface MemberApi {
   removeDocument(id: string): Promise<void>;
   floatPlan(p: PlanInput): Promise<void>;
   back(planId: string): Promise<void>;
+  requestLaunch(p: LaunchInput): Promise<void>;
+  cancelLaunch(id: string): Promise<void>;
+  headingBack(id: string): Promise<void>;
   seen(): Promise<void>;
 }
 
@@ -57,7 +71,13 @@ export function cloudApi(marinaId: string, customerId: string): MemberApi {
   const folder = `members/${customerId}`;
   return {
     marinaId,
-    portal: () => rpc<Portal>("member_portal", { m: marinaId }),
+    async portal() {
+      const [p, dryStack] = await Promise.all([rpc<Portal>("member_portal", { m: marinaId }), rpc<DryStack>("member_dry_stack", { m: marinaId })]);
+      return { ...p, dryStack };
+    },
+    requestLaunch: (p) => rpc("member_request_launch", { m: marinaId, boat: p.boatId, day: p.date, at: p.time, back: p.backBy, note: p.note }),
+    cancelLaunch: (id) => rpc("member_cancel_launch", { m: marinaId, launch: id }),
+    headingBack: (id) => rpc("member_heading_back", { m: marinaId, launch: id }),
     updateProfile: (p) => rpc("member_update_profile", { m: marinaId, phone: p.phone, city: p.city, emergency_name: p.emergencyName, emergency_phone: p.emergencyPhone, notify_email: p.notifyEmail }),
     async report(p) {
       const photo = p.photo ? (await uploadFile(marinaId, folder, p.photo)).path : null;
@@ -110,7 +130,7 @@ export const DEMO_MEMBER_KEY = "marina-command:member";
 function readState(): State {
   const s = JSON.parse(localStorage.getItem(KEY) || "null") as State | null;
   if (!s) throw new Error("Open the staff app once to load the sample marina.");
-  return { ...s, documents: s.documents ?? [], workOrders: s.workOrders ?? [], floatPlans: s.floatPlans ?? [] };
+  return { ...s, documents: s.documents ?? [], workOrders: s.workOrders ?? [], floatPlans: s.floatPlans ?? [], launches: s.launches ?? [] };
 }
 function writeState(s: State) {
   localStorage.setItem(KEY, JSON.stringify(s));
@@ -145,6 +165,14 @@ export function buildPortal(s: State, cid: string): Portal {
       createdAt: w.createdAt, completedAt: w.completedAt,
     })).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     floatPlans: s.floatPlans.filter((f) => f.customerId === cid && f.status === "Out").map((f) => ({ id: f.id, boatName: f.boatName, destination: f.destination, departAt: f.departAt, returnBy: f.returnBy })),
+    dryStack: {
+      open: s.settings.dryStackOpen ?? "07:00",
+      close: s.settings.dryStackClose ?? "19:00",
+      boats: boats.filter((b) => b.dryStack).map((b) => ({ id: b.id, name: b.name, rackSpot: b.rackSpot ?? "" })),
+      launches: s.launches.filter((l) => l.customerId === cid && l.date >= addDays(today(), -30))
+        .map((l) => ({ id: l.id, boatId: l.boatId, date: l.date, time: l.time, backBy: l.backBy, status: l.status, note: l.note, launchedAt: l.launchedAt, returningAt: l.returningAt, retrievedAt: l.retrievedAt }))
+        .sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`)),
+    },
   };
 }
 
@@ -236,6 +264,25 @@ export function demoApi(cid: string): MemberApi {
     }),
     back: (plan) => change((s) => {
       s.floatPlans = s.floatPlans.map((f) => (f.id === plan && f.customerId === cid ? { ...f, status: "Returned", returnedAt: now() } : f));
+    }),
+    requestLaunch: (p) => change((s) => {
+      const b = s.boats.find((x) => x.id === p.boatId && x.ownerId === cid && x.dryStack);
+      if (!b) throw new Error("That boat isn't in the dry stack. Please call the marina office.");
+      if (!p.date || !p.time) throw new Error("Please pick a day and a time.");
+      if (s.launches.some((l) => l.boatId === b.id && l.date === p.date && (l.status === "Scheduled" || l.status === "In water"))) throw new Error(`${b.name} already has a launch that day.`);
+      const l: Launch = { id: rid("ln"), boatId: b.id, customerId: cid, date: p.date, time: p.time, backBy: p.backBy, status: "Scheduled", note: clip(p.note, 500), source: "app", requestedAt: now(), launchedAt: null, launchedBy: null, returningAt: null, retrievedAt: null, retrievedBy: null };
+      s.launches = [l, ...s.launches];
+      log(s, `Launch asked for: ${b.name} on ${p.date} at ${p.time}`);
+    }),
+    cancelLaunch: (id) => change((s) => {
+      const l = s.launches.find((x) => x.id === id && x.customerId === cid);
+      if (!l || l.status !== "Scheduled") throw new Error("This launch can't be cancelled anymore. Please call the marina office.");
+      s.launches = s.launches.map((x) => (x.id === id ? { ...x, status: "Cancelled", cancelledAt: now() } : x));
+    }),
+    headingBack: (id) => change((s) => {
+      const l = s.launches.find((x) => x.id === id && x.customerId === cid);
+      if (!l || l.status !== "In water") throw new Error("This boat isn't out right now.");
+      s.launches = s.launches.map((x) => (x.id === id ? { ...x, returningAt: now() } : x));
     }),
     seen: async () => localStorage.setItem(`${DEMO_MEMBER_KEY}:seen:${cid}`, JSON.stringify(now())),
   };

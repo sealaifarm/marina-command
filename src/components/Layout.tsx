@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  Anchor, BarChart3, CalendarCheck, Check, ChevronDown, LayoutDashboard, LogOut, Menu, Plus, Search, Settings, Users, Wrench,
+  Anchor, BarChart3, CalendarCheck, Check, ChevronDown, LayoutDashboard, LogOut, Menu, Plus, Search, Settings, Ship, Users, Wrench,
 } from "lucide-react";
 import { useStore } from "../data/store";
 import { reviewCount } from "../pages/Review";
@@ -46,6 +46,7 @@ export function Layout() {
   const overdueFloat = state.floatPlans.filter((f) => f.status === "Out" && new Date(f.returnBy).getTime() < Date.now()).length;
   const woNew = state.workOrders.filter((w) => isOpenWO(w) && w.stage === "Requested").length;
   const docsToReview = state.documents.filter((d) => d.status === "Pending review" && !d.archived).length;
+  const launchesLeft = state.launches.filter((l) => l.date === t && l.status === "Scheduled").length + state.launches.filter((l) => l.status === "In water" && l.returningAt).length;
   const myOpenTasks = state.tasks.filter((x) => x.status !== "Done" && x.due && x.due <= t).length;
 
   const modules: NavModule[] = [
@@ -78,6 +79,14 @@ export function Layout() {
       subs: [
         { to: "/service", label: "Work Orders", badge: woNew, soft: true },
         { to: "/service/hours", label: "Hours" },
+      ],
+    },
+    {
+      key: "dry-stack", label: "Dry Stack", icon: <Ship />, to: "/dry-stack",
+      subs: [
+        { to: "/dry-stack", label: "Launches", badge: launchesLeft, soft: true },
+        { to: "/dry-stack/rack", label: "Rack" },
+        { to: "/dry-stack/log", label: "Log" },
       ],
     },
     { key: "reports", label: "Reports", icon: <BarChart3 />, to: "/reports" },

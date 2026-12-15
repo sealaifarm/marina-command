@@ -118,7 +118,7 @@ function MemberShell({ api }: { api: MemberApi }) {
 
   const p = value.portal;
   const waiting = p.workOrders.filter((w) => w.approval?.state === "waiting").length;
-  const docState = memberStatus(p.documents, p.marina, p.slips.length > 0).state;
+  const docState = memberStatus(p.documents, p.marina, (p.slips.length > 0 || p.dryStack.boats.length > 0)).state;
   const docAlert = docState !== "ok" && docState !== "pending" ? 1 : 0;
 
   return (

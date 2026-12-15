@@ -253,3 +253,35 @@ test("files: members use their own folder, staff the marina's", async () => {
     await fails(put(`${OTHER}/staff/photo.jpg`));
   });
 });
+
+test("dry stack: members ask for launches on their own rack boats; staff with the module run them", async () => {
+  await rec("boats", "ds1", { name: "Reel Therapy", ownerId: "c1", slipId: null, dryStack: true, rackSpot: "R1-02" });
+  await rec("boats", "ds2", { name: "Not Mine", ownerId: "c2", slipId: null, dryStack: true, rackSpot: "R1-03" });
+  const day = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  let id;
+  await as(U.member, async () => {
+    id = (await q(`select member_request_launch($1, 'ds1', $2, '08:30', '14:00', 'Ice please') id`, [M, day])).rows[0].id;
+    await fails(q(`select member_request_launch($1, 'ds1', $2, '09:00', null, '')`, [M, day]), /already has a launch/);
+    await fails(q(`select member_request_launch($1, 'ds2', $2, '09:00', null, '')`, [M, day]), /isn't in the dry stack/);
+    await fails(q(`select member_request_launch($1, 'b1', $2, '09:00', null, '')`, [M, day]), /isn't in the dry stack/);
+    const p = (await q(`select member_dry_stack($1) p`, [M])).rows[0].p;
+    assert.deepEqual(p.boats.map((b) => b.id), ["ds1"]);
+    assert.equal(p.launches[0].status, "Scheduled");
+    await fails(q(`select member_heading_back($1, $2)`, [M, id]), /isn't out/);
+  });
+  await as(U.member2, () => fails(q(`select member_cancel_launch($1, $2)`, [M, id]), /can't be cancelled/));
+  // the dockhand launches it; maintenance (no dry stack) can't even see it
+  await as(U.dockhand, async () => {
+    const up = await q(`update records set data = data || '{"status":"In water"}' where marina_id = $1 and kind = 'launches' and id = $2 returning id`, [M, id]);
+    assert.equal(up.rows.length, 1);
+    const spot = await q(`update records set data = data || '{"rackSpot":"R3-01"}' where marina_id = $1 and kind = 'boats' and id = 'ds1' returning id`, [M]);
+    assert.equal(spot.rows.length, 1);
+  });
+  await as(U.maint, async () => {
+    assert.equal((await q(`select count(*)::int n from records where kind = 'launches'`)).rows[0].n, 0);
+  });
+  await as(U.member, async () => {
+    await q(`select member_heading_back($1, $2)`, [M, id]);
+    await fails(q(`select member_cancel_launch($1, $2)`, [M, id]), /can't be cancelled/);
+  });
+});

@@ -55,7 +55,7 @@ export function CustomersPage() {
                     <td><div className="cell-person"><Avatar name={fullName(c)} /><div><div className="cell-main">{fullName(c)}</div><div className="cell-sub">{c.city}</div></div></div></td>
                     <td className="hide-sm"><div>{c.phone}</div><div className="cell-sub">{c.email}</div></td>
                     <td className="hide-sm">{boats.length ? boats.map((b) => <span key={b.id} className="tag">{b.name}</span>) : <span className="faint">—</span>}</td>
-                    <td>{slips.length ? slips.map((sl) => <span key={sl} style={{ marginRight: 4 }}><SlipChip slipId={sl} /></span>) : <span className="faint">—</span>}</td>
+                    <td>{slips.length ? slips.map((sl) => <span key={sl} style={{ marginRight: 4 }}><SlipChip slipId={sl} /></span>) : boats.some((b) => b.dryStack) ? boats.filter((b) => b.dryStack).map((b) => <span key={b.id} className="ds-spot" style={{ marginRight: 4 }}>{b.rackSpot || "Rack"}</span>) : <span className="faint">—</span>}</td>
                   </tr>
                 );
               })}
@@ -90,7 +90,7 @@ export function BoatsPage() {
   const [f, setF] = useState<"all" | "home" | "visiting" | "away">("all");
   const [q, setQ] = useState("");
   const visiting = new Map(state.reservations.filter((r) => r.status === "Checked in" && r.boatId).map((r) => [r.boatId, r.slipId]));
-  const cat = (b: Boat) => (b.slipId ? "home" : visiting.has(b.id) ? "visiting" : "away");
+  const cat = (b: Boat) => (b.slipId || b.dryStack ? "home" : visiting.has(b.id) ? "visiting" : "away");
   const memberIds = new Set(state.customers.filter((c) => c.kind === "tenant").map((c) => c.id));
   const memberBoats = state.boats.filter((b) => memberIds.has(b.ownerId));
   const rows = memberBoats
@@ -124,7 +124,7 @@ export function BoatsPage() {
                     <td><div className="cell-main">{b.name}</div><div className="cell-sub">{b.make}{b.year ? `, ${b.year}` : ""}</div></td>
                     <td className="hide-sm"><div className="cell-main">{b.length} ft</div><div className="cell-sub">{b.beam} ft beam · {b.draft} ft draft</div></td>
                     <td className="hide-sm">{owner ? <span className="link" style={{ color: "var(--ink)" }} onClick={(e) => { e.stopPropagation(); open({ type: "customer", id: owner.id }); }}>{fullName(owner)}</span> : "—"}</td>
-                    <td>{slip ? <SlipChip slipId={slip} /> : <span className="faint">—</span>}</td>
+                    <td>{slip ? <SlipChip slipId={slip} /> : b.dryStack ? <span className="ds-spot">{b.rackSpot || "Rack"}</span> : <span className="faint">—</span>}</td>
                     <td className="hide-sm">{b.power}</td>
                   </tr>
                 );

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  AlertTriangle, CalendarCheck, CalendarPlus, Check, ClipboardList, Footprints, MapPin, Pencil, QrCode, Sailboat, Trash2, User, UserPlus, Wrench, X,
+  AlertTriangle, CalendarCheck, CalendarPlus, Check, ClipboardList, Footprints, MapPin, Pencil, QrCode, Sailboat, Ship, Trash2, User, UserPlus, Wrench, X,
 } from "lucide-react";
 import { useStore, uid } from "../../data/store";
 import type { Boat, Customer, LeadStatus, Priority, TaskStatus } from "../../data/types";
@@ -18,6 +18,7 @@ import { MemberAccess } from "./MemberAccess";
 import { FilePreview, MemberDocsSection } from "./DocumentDetails";
 import { ISSUE_LABEL, reportTitle, workOrderFromReport } from "../ReportIssue";
 import { canOpen } from "../../lib/access";
+import { boatNow } from "../../lib/dryStack";
 import { useNavigate } from "react-router-dom";
 
 /* ================= CUSTOMER ================= */
@@ -171,7 +172,9 @@ export function BoatHeader({ id }: { id: string }) {
 }
 
 export function BoatBody({ id }: { id: string }) {
-  const { state, update, log } = useStore();
+  const { state, update, log, closeDrawer } = useStore();
+  const can = useCan();
+  const nav = useNavigate();
   const go = useGo(true);
   const [pickHome, setPickHome] = useState(false);
   const b = byId(state.boats, id);
@@ -209,7 +212,8 @@ export function BoatBody({ id }: { id: string }) {
         )}
         {b.slipId && <LinkCard icon={<MapPin />} title={`Home slip ${b.slipId}`} sub="Annual slip" onClick={() => go({ type: "slip", id: b.slipId! })} />}
         {stay && stay.slipId && <LinkCard icon={<MapPin />} title={`Visiting slip ${stay.slipId}`} sub={`Until ${relDay(stay.departure)}`} onClick={() => go({ type: "slip", id: stay.slipId! })} />}
-        {!b.slipId && !stay && <div className="empty-inline" style={{ paddingTop: 0 }}>Not at the marina right now.</div>}
+        {b.dryStack && <LinkCard icon={<Ship />} title={`Dry stack${b.rackSpot ? ` · ${b.rackSpot}` : ""}`} sub={boatNow(state, b).label} onClick={can("/dry-stack/rack") ? () => { closeDrawer(); nav("/dry-stack/rack"); } : undefined} />}
+        {!b.slipId && !stay && !b.dryStack && <div className="empty-inline" style={{ paddingTop: 0 }}>Not at the marina right now.</div>}
       </div>
       <div className="d-section">
         <h3>Specifications</h3>
