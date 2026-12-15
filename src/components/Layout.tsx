@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  Anchor, BarChart3, CalendarCheck, Check, ChevronDown, LayoutDashboard, LogOut, Menu, Plus, Search, Settings, Forklift, Users, Wrench,
+  Anchor, BarChart3, CalendarCheck, Check, ChevronDown, LayoutDashboard, LogOut, Menu, Plus, Search, Settings, Layers, Users, Wrench,
 } from "lucide-react";
 import { useStore } from "../data/store";
 import { reviewCount } from "../pages/Review";
@@ -82,7 +82,7 @@ export function Layout() {
       ],
     },
     {
-      key: "dry-stack", label: "Dry Stack", icon: <Forklift />, to: "/dry-stack",
+      key: "dry-stack", label: "Dry Stack", icon: <Layers />, to: "/dry-stack",
       subs: [
         { to: "/dry-stack", label: "Launches", badge: launchesLeft, soft: true },
         { to: "/dry-stack/rack", label: "Rack" },
