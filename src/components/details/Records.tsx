@@ -99,6 +99,8 @@ export function CustomerBody({ id }: { id: string }) {
         </div>
         <ContactButtons phone={c.phone} email={c.email} />
       </div>
+      {(can("/customers") || can("/customers/documents")) && <MemberDocsSection c={c} />}
+      {can("/customers") && <MemberAccess c={c} />}
       <div className="d-section">
         <h3>Boats {c.kind === "tenant" && can(["/customers", "/customers/boats"]) && <AddButton label="Add a boat" onClick={() => setAddingBoat(true)} />}</h3>
         {boats.length === 0 && <div className="empty-inline" style={{ paddingTop: 0 }}>No boats yet.</div>}
@@ -125,8 +127,6 @@ export function CustomerBody({ id }: { id: string }) {
         <h3>Notes</h3>
         <NotesBox value={c.notes} readOnly={!can("/customers")} placeholder="Preferences, reminders, anything the team should know…" onSave={(v) => update("customers", c.id, { notes: v })} />
       </div>
-      {(can("/customers") || can("/customers/documents")) && <MemberDocsSection c={c} />}
-      {can("/customers") && <MemberAccess c={c} />}
       <div className="d-section">
         <h3>History</h3>
         <History rows={history} empty="No activity yet." />
