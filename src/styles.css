@@ -1284,3 +1284,15 @@ div.stat[style*="default"]:hover { transform: none; box-shadow: var(--shadow-car
 .price-total b { font-size: 22px; color: var(--ink); letter-spacing: -.3px; }
 .check-row { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; margin-top: 12px; cursor: pointer; }
 .check-row input { width: 16px; height: 16px; accent-color: var(--ink); }
+@media (max-width: 480px) {
+  .topbar .mobile-brand { font-size: 0; gap: 0; }
+  .topbar .mobile-brand img { height: 24px; }
+  .wo-step { min-width: 0; padding: 4px 0; }
+  .wo-step-l { font-size: 10px; overflow-wrap: anywhere; }
+  .wo-stepper { gap: 2px; }
+  .wo-head h1 { font-size: 22px; }
+}
+@media (max-width: 480px) {
+  .wo-step-l { display: none; overflow-wrap: normal; }
+  .wo-step.current .wo-step-l { display: block; white-space: nowrap; font-size: 11.5px; }
+}
