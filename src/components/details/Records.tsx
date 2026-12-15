@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  AlertTriangle, CalendarCheck, CalendarPlus, Check, ClipboardList, Footprints, MapPin, Pencil, QrCode, Sailboat, Trash2, User, UserPlus, X,
+  AlertTriangle, CalendarCheck, CalendarPlus, Check, ClipboardList, Footprints, MapPin, Pencil, QrCode, Sailboat, Trash2, User, UserPlus, Wrench, X,
 } from "lucide-react";
 import { useStore, uid } from "../../data/store";
 import type { Boat, Customer, LeadStatus, Priority, TaskStatus } from "../../data/types";
@@ -15,7 +15,10 @@ import { CheckInButton, CheckOutButton } from "../../pages/Reservations";
 import { useUI } from "../Layout";
 import { customerPageUrl, QrPanel } from "../QrCode";
 import { MemberAccess } from "./MemberAccess";
-import { MemberDocsSection } from "./DocumentDetails";
+import { FilePreview, MemberDocsSection } from "./DocumentDetails";
+import { ISSUE_LABEL, reportTitle, workOrderFromReport } from "../ReportIssue";
+import { canOpen } from "../../lib/access";
+import { useNavigate } from "react-router-dom";
 
 /* ================= CUSTOMER ================= */
 export const customerFields: FieldDef[] = [
@@ -99,6 +102,7 @@ export function CustomerBody({ id }: { id: string }) {
       </div>
       <MemberAccess c={c} />
       <MemberDocsSection c={c} />
+      <ServiceSection customerId={c.id} />
       <div className="d-section">
         <h3>Boats {c.kind === "tenant" && <button className="link" onClick={() => setAddingBoat(true)}>Add boat</button>}</h3>
         {boats.length === 0 && <div className="empty-inline" style={{ paddingTop: 0 }}>No boats yet.</div>}
@@ -228,6 +232,7 @@ export function BoatBody({ id }: { id: string }) {
           <DField label="Registration" value={b.registration} />
         </div>
       </div>
+      {owner?.kind === "tenant" && <ServiceSection boatId={b.id} />}
       {res.length > 0 && (
         <div className="d-section">
           <h3>Reservations</h3>
@@ -474,7 +479,7 @@ export function ReportHeader({ id }: { id: string }) {
   const r = byId(state.reports, id)!;
   return (
     <>
-      <div className="eyebrow">Member report · {r.category}</div>
+      <div className="eyebrow">{r.source === "staff" ? "Staff report" : "Member report"} · {ISSUE_LABEL[r.category] ?? r.category}{r.urgent ? " · Urgent" : ""}</div>
       <h2>{r.reporterName}</h2>
       <div className="meta-row"><ReportPill s={r.status} /><span className="small muted">{timeAgo(r.createdAt)}</span></div>
     </>
@@ -482,12 +487,14 @@ export function ReportHeader({ id }: { id: string }) {
 }
 
 export function ReportBody({ id }: { id: string }) {
-  const { state } = useStore();
+  const { state, closeDrawer } = useStore();
+  const nav = useNavigate();
   const go = useGo(true);
   const r = byId(state.reports, id);
   if (!r) return null;
   const c = byId(state.customers, r.customerId);
   const task = byId(state.tasks, r.taskId);
+  const wo = byId(state.workOrders, r.workOrderId);
   const occ = r.slipId ? occupant(state, r.slipId) : null;
   return (
     <>
@@ -517,6 +524,18 @@ export function ReportBody({ id }: { id: string }) {
           <ContactButtons phone={c.phone} email={c.email} />
         </div>
       )}
+      {r.photo && (
+        <div className="d-section">
+          <h3>Photo</h3>
+          <FilePreview path={r.photo} mime="image/jpeg" height={280} />
+        </div>
+      )}
+      {wo && (
+        <div className="d-section">
+          <h3>Work order</h3>
+          <LinkCard icon={<Wrench />} title={wo.title} sub={`${wo.number} · ${wo.stage}`} onClick={() => { closeDrawer(); nav(`/service/${wo.id}`); }} />
+        </div>
+      )}
       {task && (
         <div className="d-section">
           <h3>Task</h3>
@@ -528,14 +547,18 @@ export function ReportBody({ id }: { id: string }) {
 }
 
 export function ReportActions({ id }: { id: string }) {
-  const { state, update } = useStore();
+  const { state, add, update, log, toast, closeDrawer } = useStore();
+  const nav = useNavigate();
   const ui = useUI();
   const r = byId(state.reports, id);
   if (!r) return null;
   return (
     <>
-      {!r.taskId && r.status !== "Resolved" && (
-        <button className="btn primary" onClick={() => ui.newTask({ slipId: r.slipId, reportId: r.id, title: `${r.category}${r.slipId ? ` at ${r.slipId}` : ""}`, details: r.message })}><ClipboardList />Create task</button>
+      {!r.taskId && !r.workOrderId && r.status !== "Resolved" && (
+        <>
+          <button className="btn primary" onClick={() => ui.newTask({ slipId: r.slipId, reportId: r.id, title: reportTitle(r), details: r.message })}><ClipboardList />Create task</button>
+          <button className="btn" onClick={() => { const woId = workOrderFromReport(state, r, state.currentUserId, add, update, log); closeDrawer(); toast("Work order opened"); if (canOpen(byId(state.staff, state.currentUserId), "/service")) nav(`/service/${woId}`); }}><Wrench />Work order</button>
+        </>
       )}
       {r.status === "New" && <button className="btn" onClick={() => update("reports", r.id, { status: "Reviewed" })}>Mark reviewed</button>}
       {r.status !== "Resolved" ? (
@@ -704,5 +727,27 @@ export function ContactActions({ id }: { id: string }) {
       {edit && <EditModal title="Edit contact" fields={contactFields} initial={k as unknown as Record<string, unknown>} onClose={() => setEdit(false)} onSave={(v) => update("contacts", k.id, v)} />}
       {del && <Confirm title="Delete contact?" text={<><b>{k.name}</b> will be removed from your contacts.</>} confirmLabel="Delete" danger onClose={() => setDel(false)} onConfirm={() => { remove("contacts", k.id); closeDrawer(); }} />}
     </>
+  );
+}
+
+/** Work orders for a member or a boat, in their drawer. */
+export function ServiceSection({ customerId, boatId }: { customerId?: string; boatId?: string }) {
+  const { state, closeDrawer } = useStore();
+  const nav = useNavigate();
+  const ui = useUI();
+  const me = byId(state.staff, state.currentUserId);
+  if (!canOpen(me, "/service")) return null;
+  const list = state.workOrders
+    .filter((w) => (boatId ? w.boatId === boatId : w.customerId === customerId))
+    .sort((a, b) => Number(b.stage !== "Complete") - Number(a.stage !== "Complete") || b.createdAt.localeCompare(a.createdAt));
+  const boat = boatId ? byId(state.boats, boatId) : undefined;
+  return (
+    <div className="d-section">
+      <h3>Service <button className="link" onClick={() => { closeDrawer(); ui.newWorkOrder({ customerId: customerId ?? boat?.ownerId ?? null, boatId: boatId ?? state.boats.find((b) => b.ownerId === customerId && b.slipId)?.id ?? null }); }}>New work order</button></h3>
+      {list.length === 0 && <div className="empty-inline" style={{ paddingTop: 0 }}>No work orders.</div>}
+      {list.slice(0, 5).map((w) => (
+        <LinkCard key={w.id} icon={<Wrench />} title={w.title} sub={`${w.number} · ${w.stage === "Complete" ? "Done" : w.onHold ? "On hold" : w.stage}`} onClick={() => { closeDrawer(); nav(`/service/${w.id}`); }} />
+      ))}
+    </div>
   );
 }

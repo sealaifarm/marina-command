@@ -96,7 +96,7 @@ export function MemberWorkOrder() {
             </div>
           ) : (
             <span className={`status-pill ${w.approval.state === "approved" ? "sp-green" : w.approval.state === "declined" ? "sp-red" : "sp-gray"}`}>
-              {w.approval.state === "approved" ? `Approved${w.approval.at ? ` ${fmtWhen(w.approval.at).toLowerCase()}` : ""}` : w.approval.state === "declined" ? "Declined" : "No approval needed"}
+              {w.approval.state === "approved" ? `Approved${w.approval.at ? ` ${/^(Today|Yesterday)/.test(fmtWhen(w.approval.at)) ? fmtWhen(w.approval.at).toLowerCase() : `on ${fmtWhen(w.approval.at)}`}` : ""}` : w.approval.state === "declined" ? "Declined" : "No approval needed"}
             </span>
           )}
         </div>

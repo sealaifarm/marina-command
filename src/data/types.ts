@@ -272,6 +272,8 @@ export interface WOUpdate {
   kind: "created" | "stage" | "note" | "approval" | "estimate" | "hold";
   text: string;
   stage?: WOStage | null;
+  /** set by the server once the member was emailed about it */
+  emailedAt?: string;
   /** shown to the member in their app (and emailed when they get emails) */
   shared: boolean;
 }

@@ -1,4 +1,6 @@
-import type { WOStage, WorkOrder } from "../data/types";
+import type { State, WOStage, WorkOrder } from "../data/types";
+import { ratesOf } from "./rates";
+import { toISODate } from "./date";
 import { WO_STAGES } from "../data/types";
 
 /*
@@ -55,4 +57,62 @@ export const isOpenWO = (w: Pick<WorkOrder, "stage">) => w.stage !== "Complete";
 export function nextWONumber(list: Pick<WorkOrder, "number">[]) {
   const max = list.reduce((m, w) => Math.max(m, Number(w.number.replace(/\D/g, "")) || 0), 1000);
   return `WO-${max + 1}`;
+}
+
+export interface WOPrefill {
+  title?: string;
+  description?: string;
+  customerId?: string | null;
+  boatId?: string | null;
+  slipId?: string | null;
+  reportId?: string | null;
+  photo?: string | null;
+  priority?: WorkOrder["priority"];
+  source?: WorkOrder["source"];
+}
+
+/** A new work order, numbered and priced from the marina's labor rate. */
+export function makeWorkOrder(
+  state: Pick<State, "workOrders" | "settings" | "boats">,
+  p: WOPrefill & { title: string },
+  by: string | null,
+  id: string,
+  updateId: string,
+): WorkOrder {
+  const boat = p.boatId ? state.boats.find((b) => b.id === p.boatId) : undefined;
+  const at = new Date().toISOString();
+  return {
+    id, number: nextWONumber(state.workOrders), title: p.title, description: p.description ?? "",
+    customerId: p.customerId ?? boat?.ownerId ?? null, boatId: p.boatId ?? null, slipId: p.slipId ?? boat?.slipId ?? null, reportId: p.reportId ?? null,
+    stage: "Requested", onHold: null, priority: p.priority ?? "Normal", assigneeIds: [], scheduledFor: null, dueBy: null,
+    estimateHours: null, laborRate: ratesOf(state.settings).laborRate, parts: [], checklist: [], time: [], timers: [],
+    quote: null, approval: { state: "not-needed", at: null, note: "" },
+    updates: [{ id: updateId, at, by, kind: "created", text: "Work order opened", stage: "Requested", shared: true }],
+    photo: p.photo ?? null, source: p.source ?? "staff", notes: "", createdAt: at, completedAt: null,
+  };
+}
+
+/** What a member reads when the work moves to a stage. */
+export const STAGE_MESSAGE: Record<WOStage, string> = {
+  Requested: "We've received your request.",
+  Approved: "The work is approved and in our queue.",
+  Scheduled: "The work is scheduled.",
+  "In progress": "We've started work on your boat.",
+  Ready: "The work is done and your boat is ready.",
+  Complete: "This work order is closed. Thank you!",
+};
+
+/** a running timer as h:mm */
+export function fmtClock(h: number) {
+  const m = Math.floor(h * 60);
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+}
+
+/** stop every running timer on a work order, turning each into logged time */
+export function stopAllTimers(w: Pick<WorkOrder, "timers" | "time" | "customerId">, newId: () => string): Pick<WorkOrder, "timers" | "time"> {
+  const time = [...w.time];
+  for (const t of w.timers) {
+    time.push({ id: newId(), staffId: t.staffId, date: toISODate(new Date(t.startedAt)), hours: Math.max(0.1, Math.round(timerHours(t.startedAt) * 10) / 10), note: "", billable: !!w.customerId });
+  }
+  return { timers: [], time };
 }

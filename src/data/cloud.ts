@@ -249,3 +249,16 @@ export async function removeMemberLogin(marinaId: string, customerId: string) {
   if (error) throw new Error(error.message);
   if (!data?.length) throw new AccessDenied("You don't have access to change member logins.");
 }
+
+/**
+ * Email the member about a shared work order update (when they have emails turned on).
+ * The server waits for the update to be saved, so this can be called right after the change.
+ */
+export async function notifyMember(marinaId: string, workOrderId: string, updateId: string): Promise<boolean> {
+  try {
+    const r = (await api("/api/notify", { marinaId, workOrderId, updateId })) as { sent?: boolean };
+    return !!r?.sent;
+  } catch {
+    return false;
+  }
+}

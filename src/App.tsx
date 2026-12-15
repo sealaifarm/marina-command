@@ -11,6 +11,7 @@ import DocksSlipsPage from "./pages/DocksSlips";
 import { ReservationsPage } from "./pages/Reservations";
 import ReportsPage from "./pages/Reports";
 import { DocumentsPage } from "./pages/Documents";
+import { HoursPage, WorkOrderPage, WorkOrdersPage } from "./pages/Service";
 import FloatPlansPage from "./pages/FloatPlans";
 import LayoutEditor from "./pages/LayoutEditor";
 import Landing from "./pages/public/Landing";
@@ -64,6 +65,9 @@ export default function App() {
             <Route path="marina/contacts" element={<ContactsPage />} />
             <Route path="customers/contacts" element={<Navigate to="/marina/contacts" replace />} />
             <Route path="customers/member-page" element={<MemberPage />} />
+            <Route path="service" element={<WorkOrdersPage />} />
+            <Route path="service/hours" element={<HoursPage />} />
+            <Route path="service/:id" element={<WorkOrderPage />} />
             <Route path="reservations" element={<ReservationsPage />} />
             <Route path="reservations/arrivals" element={<Navigate to="/reservations" replace />} />
             <Route path="reservations/departures" element={<Navigate to="/reservations?view=here" replace />} />
